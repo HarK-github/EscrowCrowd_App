@@ -304,7 +304,7 @@ export const fetchRecentEventsData = async (
 
     if (eventsRes && eventsRes.events) {
       const parsedEvents = eventsRes.events
-        .filter((e) => e.type === 'contract' && e.inSuccessfulContractCall)
+        .filter((e) => e.type === 'contract' && e.inSuccessfulContractCall !== false)
         .map((e) => {
           try {
             const topic0 = scValToNative(e.topic[0]);

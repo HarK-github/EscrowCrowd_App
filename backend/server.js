@@ -441,6 +441,17 @@ async function handleContractEvent(e) {
   }
 }
 
+async function fetchLatestLedgerSeq() {
+  const res = await fetch(RPC_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestLedger' }),
+  });
+  if (!res.ok) throw new Error(`RPC getLatestLedger HTTP ${res.status}`);
+  const data = await res.json();
+  return data?.result?.sequence ? Number(data.result.sequence) : null;
+}
+
 async function pollEventsOnce() {
   const factoryId = process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
   const targets = new Set(activeCampaigns);
@@ -448,10 +459,9 @@ async function pollEventsOnce() {
   if (targets.size === 0) return;
 
   try {
-    const latestLedger = await rpcServer.getLatestLedger();
-    if (!latestLedger?.sequence) return;
+    const currentSeq = await fetchLatestLedgerSeq();
+    if (!currentSeq) return;
 
-    const currentSeq = latestLedger.sequence;
     let lastCheckedLedger = await getCursor();
     if (lastCheckedLedger === 0) {
       lastCheckedLedger = Math.max(1, currentSeq - 10);
@@ -469,7 +479,7 @@ async function pollEventsOnce() {
 
         if (eventsRes?.events) {
           for (const e of eventsRes.events) {
-            if (e.type === 'contract' && e.inSuccessfulContractCall) {
+            if (e.type === 'contract' && e.inSuccessfulContractCall !== false) {
               try {
                 await handleContractEvent(e);
               } catch (err) {

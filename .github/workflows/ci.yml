@@ -65,3 +65,7 @@ jobs:
       - name: Install and Test Backend
         working-directory: backend
         run: npm ci && npm test
+
+      - name: Install and Test Agent
+        working-directory: agent
+        run: npm ci && npm test

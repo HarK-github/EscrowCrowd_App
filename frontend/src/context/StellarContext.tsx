@@ -5,7 +5,7 @@ import { StellarWalletsKit, Networks } from '@creit.tech/stellar-wallets-kit';
 import { FreighterModule } from '@creit.tech/stellar-wallets-kit/modules/freighter';
 import { AlbedoModule } from '@creit.tech/stellar-wallets-kit/modules/albedo';
 import { xBullModule } from '@creit.tech/stellar-wallets-kit/modules/xbull';
-import { rpcServer, server, CROWDFUND_CONTRACT_ID } from '../config';
+import { server, CROWDFUND_CONTRACT_ID, RPC_URL } from '../config';
 import { useToast } from '../components/Toast';
 import {
   fetchCampaignStateData,
@@ -237,9 +237,15 @@ export function StellarProvider({ children }: { children: ReactNode }) {
           setCampaign(state);
         }
 
-        const latestLedger = await rpcServer.getLatestLedger();
-        if (isMounted && activeContractId === pollingContractId && latestLedger && latestLedger.sequence) {
-          const currentSeq = latestLedger.sequence;
+        const ledgerRes = await fetch(RPC_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestLedger' }),
+        });
+        const ledgerJson = ledgerRes.ok ? await ledgerRes.json() : null;
+        const latestSeq = ledgerJson?.result?.sequence ? Number(ledgerJson.result.sequence) : 0;
+        if (isMounted && activeContractId === pollingContractId && latestSeq > 0) {
+          const currentSeq = latestSeq;
           
           let fetchedEvents: { events: DonationEvent[]; latestLedger?: number } = { events: [] };
           
