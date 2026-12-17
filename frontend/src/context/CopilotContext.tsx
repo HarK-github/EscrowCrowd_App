@@ -2,11 +2,14 @@ import React, { useCallback, useState } from 'react';
 import { BACKEND_URL } from '../config';
 import {
   CopilotContext,
+  type CampaignDocument,
   type ChatMessage,
   type CopilotDraft,
+  type WorkspaceView,
 } from './useCopilot';
 
 const MAX_MESSAGES = 12;
+const MAX_DOCUMENTS = 5;
 
 export function CopilotProvider({ children }: { children: React.ReactNode }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -14,9 +17,11 @@ export function CopilotProvider({ children }: { children: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [documents, setDocuments] = useState<CampaignDocument[]>([]);
+  const [useDocsInCopilot, setUseDocsInCopilot] = useState(true);
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('campaign');
   const [pendingDraft, setPendingDraft] = useState<CopilotDraft | null>(null);
-  const [launchModalOpen, setLaunchModalOpen] = useState(false);
-  const [launchKey, setLaunchKey] = useState(0);
+  const [draftVersion, setDraftVersion] = useState(0);
 
   const openChat = useCallback(() => setIsOpen(true), []);
   const closeChat = useCallback(() => setIsOpen(false), []);
@@ -27,21 +32,32 @@ export function CopilotProvider({ children }: { children: React.ReactNode }) {
     setError('');
   }, []);
 
+  const addDocument = useCallback((doc: CampaignDocument) => {
+    setDocuments((prev) => {
+      if (prev.some((d) => d.cid === doc.cid)) return prev;
+      if (prev.length >= MAX_DOCUMENTS) return prev;
+      return [...prev, doc];
+    });
+  }, []);
+
+  const removeDocument = useCallback((cid: string) => {
+    setDocuments((prev) => prev.filter((d) => d.cid !== cid));
+  }, []);
+
+  const clearDocuments = useCallback(() => {
+    setDocuments([]);
+  }, []);
+
   const requestLaunchWithDraft = useCallback((draft?: CopilotDraft) => {
     if (draft) {
       setPendingDraft(draft);
+      setDraftVersion((n) => n + 1);
     }
-    setLaunchKey((n) => n + 1);
-    setLaunchModalOpen(true);
-  }, []);
-
-  const closeLaunchModal = useCallback(() => {
-    setLaunchModalOpen(false);
-    setPendingDraft(null);
+    setWorkspaceView('launch');
   }, []);
 
   const sendMessage = useCallback(
-    async (overrideText?: string) => {
+    async (overrideText?: string, forceIncludeDocs?: boolean) => {
       const text = (overrideText ?? input).trim();
       if (!text || busy) return;
 
@@ -51,11 +67,20 @@ export function CopilotProvider({ children }: { children: React.ReactNode }) {
       setBusy(true);
       setError('');
 
+      const attachDocs = forceIncludeDocs ?? useDocsInCopilot;
+      const docsPayload =
+        attachDocs && documents.length > 0
+          ? documents.map(({ cid, name, mime }) => ({ cid, name, mime }))
+          : undefined;
+
       try {
         const res = await fetch(`${BACKEND_URL}/api/copilot/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })) }),
+          body: JSON.stringify({
+            messages: next.map(({ role, content }) => ({ role, content })),
+            ...(docsPayload ? { documents: docsPayload } : {}),
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `Copilot error (${res.status})`);
@@ -66,7 +91,7 @@ export function CopilotProvider({ children }: { children: React.ReactNode }) {
         setBusy(false);
       }
     },
-    [busy, input, messages]
+    [busy, documents, input, messages, useDocsInCopilot]
   );
 
   return (
@@ -83,11 +108,17 @@ export function CopilotProvider({ children }: { children: React.ReactNode }) {
         toggleChat,
         sendMessage,
         clearChat,
+        documents,
+        addDocument,
+        removeDocument,
+        clearDocuments,
+        useDocsInCopilot,
+        setUseDocsInCopilot,
+        workspaceView,
+        setWorkspaceView,
         pendingDraft,
-        launchModalOpen,
-        launchKey,
+        draftVersion,
         requestLaunchWithDraft,
-        closeLaunchModal,
       }}
     >
       {children}

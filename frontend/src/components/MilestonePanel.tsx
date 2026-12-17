@@ -201,8 +201,8 @@ export function MilestonePanel({
   };
 
   return (
-    <div className="rounded-2xl bg-[#0d0807]/75 p-5 sm:p-6 border border-white/10 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+    <div className="rounded-2xl bg-[#1d1921] p-5 sm:p-6 border border-white/15 space-y-5 shadow-lg">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
         <div>
           <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.14em]">
             Milestones &amp; Escrow Verification
@@ -224,6 +224,22 @@ export function MilestonePanel({
               </a>
             )}
           </div>
+          {/* Documents the creator attached at launch (agreement, proposal, quotes) */}
+          {!!metadata?.documents?.length && (
+            <div className="text-xs mt-2 flex flex-wrap gap-3">
+              {metadata.documents.map((d) => (
+                <a
+                  key={d.cid}
+                  href={getIpfsViewUrl(d.cid)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-accent hover:underline inline-flex items-center gap-1"
+                >
+                  <FileText size={12} /> {d.name} <ExternalLink size={11} />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -299,7 +315,7 @@ export function MilestonePanel({
           return (
             <div
               key={ms.idx}
-              className="p-4 sm:p-5 rounded-xl bg-black/35 border border-white/[0.08] hover:border-white/15 transition-colors space-y-3"
+              className="p-4 sm:p-5 rounded-xl bg-[#151218] border border-white/15 hover:border-white/25 transition-colors space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>

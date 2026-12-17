@@ -1,4 +1,7 @@
 import { createContext, useContext } from 'react';
+import type { CampaignDocument } from '../hooks/useCrowdfundingContract';
+
+export type { CampaignDocument };
 
 export interface CopilotDraft {
   title: string;
@@ -13,6 +16,8 @@ export interface ChatMessage {
   draft?: CopilotDraft;
 }
 
+export type WorkspaceView = 'campaign' | 'launch';
+
 export interface CopilotContextValue {
   messages: ChatMessage[];
   input: string;
@@ -23,13 +28,19 @@ export interface CopilotContextValue {
   openChat: () => void;
   closeChat: () => void;
   toggleChat: () => void;
-  sendMessage: (overrideText?: string) => Promise<void>;
+  sendMessage: (overrideText?: string, forceIncludeDocs?: boolean) => Promise<void>;
   clearChat: () => void;
+  documents: CampaignDocument[];
+  addDocument: (doc: CampaignDocument) => void;
+  removeDocument: (cid: string) => void;
+  clearDocuments: () => void;
+  useDocsInCopilot: boolean;
+  setUseDocsInCopilot: (v: boolean) => void;
+  workspaceView: WorkspaceView;
+  setWorkspaceView: (view: WorkspaceView) => void;
   pendingDraft: CopilotDraft | null;
-  launchModalOpen: boolean;
-  launchKey: number;
+  draftVersion: number;
   requestLaunchWithDraft: (draft?: CopilotDraft) => void;
-  closeLaunchModal: () => void;
 }
 
 const NOOP = () => {};
@@ -46,11 +57,17 @@ export const FALLBACK_COPILOT_CONTEXT: CopilotContextValue = {
   toggleChat: NOOP,
   sendMessage: async () => {},
   clearChat: NOOP,
+  documents: [],
+  addDocument: NOOP,
+  removeDocument: NOOP,
+  clearDocuments: NOOP,
+  useDocsInCopilot: true,
+  setUseDocsInCopilot: NOOP,
+  workspaceView: 'campaign',
+  setWorkspaceView: NOOP,
   pendingDraft: null,
-  launchModalOpen: false,
-  launchKey: 0,
+  draftVersion: 0,
   requestLaunchWithDraft: NOOP,
-  closeLaunchModal: NOOP,
 };
 
 export const CopilotContext = createContext<CopilotContextValue>(FALLBACK_COPILOT_CONTEXT);

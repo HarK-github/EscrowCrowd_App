@@ -2,7 +2,7 @@ import { describe, test, expect, afterEach, vi } from "vitest";
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { LandingPage } from './LandingPage';
 import { DashboardPage } from './DashboardPage';
 import { CopilotProvider } from '../context/CopilotContext';
@@ -336,6 +336,46 @@ describe('Frontend Tests', () => {
     expect(openBtn).toBeInTheDocument();
     fireEvent.click(openBtn);
     expect(screen.getByRole('region', { name: /Campaign copilot/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Message the copilot/i)).toBeInTheDocument();
+  });
+
+  test('Dashboard keeps Copilot chat open side-by-side in Launch Builder mode', () => {
+    (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
+      pubKey: 'GCREATOR',
+      balance: '100',
+      campaign: {
+        creator: 'GCREATOR',
+        deadline: Math.floor(Date.now() / 1000) + 3600,
+        goal: 100,
+        status: 'active',
+        token: 'XLM',
+        totalRaised: 20,
+      },
+      recentDonations: [],
+      fetchBalance: vi.fn(),
+      fetchCampaignState: vi.fn(),
+      addDonationEvent: vi.fn(),
+      customCampaigns: [],
+      globalCampaigns: [],
+      activeContractId: 'MOCK_CONTRACT_ID',
+    });
+
+    render(
+      <CopilotProvider>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <DashboardPage />
+        </MemoryRouter>
+      </CopilotProvider>
+    );
+
+    const sideAside = screen.getByRole('complementary', { name: /Persistent AI Copilot workspace/i });
+    expect(sideAside).toBeInTheDocument();
+
+    const launchBtn = screen.getByRole('button', { name: /^Launch$/i });
+    fireEvent.click(launchBtn);
+
+    expect(screen.getByText(/Launch Milestone/i)).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: /Persistent AI Copilot workspace/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/Message the copilot/i)).toBeInTheDocument();
   });
 });

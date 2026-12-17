@@ -50,6 +50,14 @@ export interface MilestoneItem {
   resubmitsAfterVeto: number;
 }
 
+// Supporting files attached at creation (agreement, proposal, quotes), pinned to IPFS.
+export interface CampaignDocument {
+  cid: string;
+  sha256: string;
+  name: string;
+  mime: string;
+}
+
 export interface CampaignMetadataJson {
   title: string;
   description: string;
@@ -59,6 +67,7 @@ export interface CampaignMetadataJson {
     due: number;
     checklist: string[];
   }>;
+  documents?: CampaignDocument[];
 }
 
 export interface DonationEvent {
@@ -531,6 +540,7 @@ export const useCrowdfundingContract = (activeContractId: string) => {
 export interface CreateCampaignParams {
   title: string;
   description: string;
+  documents?: CampaignDocument[];
   goalXlm: number;
   durationMinutes: number;
   vetoWindowSecs: number;
@@ -654,6 +664,7 @@ export function useFactoryContract() {
               title: params.title,
               description: params.description,
               milestones: milestoneSpecs,
+              ...(params.documents?.length ? { documents: params.documents } : {}),
             }),
           });
           const data = await res.json();

@@ -86,7 +86,7 @@ export function ContractInfoPanel({
   return (
     <div
       data-testid="contract-info-panel"
-      className={`w-full max-w-5xl mx-auto rounded-2xl border border-white/10 bg-black/60 backdrop-blur-md overflow-hidden transition-all duration-300 shadow-xl ${className}`}
+      className={`w-full max-w-5xl mx-auto rounded-2xl border border-white/15 bg-[#1d1921] overflow-hidden transition-all duration-300 shadow-xl ${className}`}
     >
       {/* Header / Toggle Bar */}
       <button

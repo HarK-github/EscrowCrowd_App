@@ -2,13 +2,13 @@
 
 /* Accord landing, scoped to .accord so it cannot leak into the Tailwind dashboard. */
 .accord {
-  --bg: #050505;
-  --accent: #e8b04b; /* champagne gold */
-  --ink: #ffe0e0;
-  --ink-90: rgba(255, 224, 224, 0.9);
-  --ink-60: rgba(255, 224, 224, 0.6);
-  --line: rgba(255, 255, 255, 0.05);
-  --line-10: rgba(255, 255, 255, 0.1);
+  --bg: #121015;
+  --accent: #f2b94b; /* bright champagne gold */
+  --ink: #faf5f0;
+  --ink-90: rgba(250, 245, 240, 0.94);
+  --ink-60: #c7bdc4;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-10: rgba(255, 255, 255, 0.16);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --serif: 'Playfair Display', Georgia, serif;
   --sans: 'Inter', system-ui, -apple-system, sans-serif;
@@ -159,12 +159,12 @@
     radial-gradient(ellipse 50% 35% at 50% 30%, rgba(170, 40, 18, 0.35) 0%, rgba(170, 40, 18, 0) 100%),
     linear-gradient(
       to bottom,
-      #4a0c09 0%,
-      #420a08 25%,
-      #330806 45%,
-      #200504 62%,
-      #0e0505 80%,
-      #050505 100%
+      #59110d 0%,
+      #4a0d0a 28%,
+      #360a09 50%,
+      #220d12 70%,
+      #161118 86%,
+      #121015 100%
     );
 }
 .accord .hero__dots {
@@ -221,7 +221,7 @@
   right: 0;
   top: -180px;
   height: 180px;
-  background: linear-gradient(to bottom, rgba(5, 5, 5, 0) 0%, rgba(5, 5, 5, 0.6) 60%, var(--bg) 100%);
+  background: linear-gradient(to bottom, rgba(18, 16, 21, 0) 0%, rgba(18, 16, 21, 0.65) 60%, var(--bg) 100%);
   pointer-events: none;
 }
 
@@ -302,7 +302,7 @@
 /* ─── Live campaigns ───────────────────────────────────────────── */
 .accord .live { position: relative; z-index: 3; background-color: var(--bg); padding: 64px 0 48px; }
 .accord .live__grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; align-items: start; }
-.accord .featured { padding: 36px; border-radius: 24px; background: #111; }
+.accord .featured { padding: 36px; border-radius: 24px; background: #1d1921; border: 1px solid var(--line-10); }
 .accord .featured__title { font-size: 28px; font-weight: 800; letter-spacing: -0.045em; }
 .accord .featured__amount { margin: 20px 0 12px; font-size: 16px; color: var(--ink-60); }
 .accord .featured__amount strong { color: var(--ink); font-weight: 700; font-size: 22px; }

@@ -4,23 +4,16 @@ import { Wallet, LogOut, ChevronDown, PlusCircle, Compass, Sparkles } from 'luci
 import { useStellar } from '../context/StellarContext';
 import { useCopilot } from '../context/useCopilot';
 import { CROWDFUND_CONTRACT_ID } from '../config';
-import { CreateCampaignModal, BrowseCampaignsModal } from './CampaignModals';
+import { BrowseCampaignsModal } from './CampaignModals';
 
 export function Navbar() {
   const { pubKey, balance, connectWallet, disconnectWallet, activeContractId, globalCampaigns, setActiveContractId } = useStellar();
-  const { toggleChat, messages, pendingDraft, launchModalOpen, launchKey, closeLaunchModal } = useCopilot();
+  const { toggleChat, messages, workspaceView, setWorkspaceView } = useCopilot();
   const location = useLocation();
   const isDashboard = location.pathname === '/dashboard';
 
-  const [localModalOpen, setLocalModalOpen] = useState(false);
   const [isBrowseModalOpen, setIsBrowseModalOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-
-  const isCampaignModalOpen = localModalOpen || (launchModalOpen && !!pubKey);
-  const handleCloseCampaignModal = () => {
-    setLocalModalOpen(false);
-    closeLaunchModal();
-  };
 
   const activeTitle = activeContractId === CROWDFUND_CONTRACT_ID
     ? 'Official Campaign'
@@ -30,160 +23,169 @@ export function Navbar() {
 
   return (
     <>
-    <nav className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#070505]/80 backdrop-blur-xl px-4 sm:px-8 lg:px-12 py-3.5">
-      <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 sm:gap-5 flex-wrap">
-          <Link to="/" className="flex items-center gap-2 shrink-0">
-            <span className="text-xl font-black tracking-[-0.055em] text-foreground">
-              Accord<span className="font-serif italic font-normal tracking-normal text-accent">.</span>
-            </span>
-          </Link>
-
-          {pubKey && !isDashboard && (
-            <Link to="/dashboard" className="px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
-              Dashboard
+      <nav className="sticky top-0 z-40 border-b border-white/15 bg-[#19151e]/90 backdrop-blur-xl px-4 sm:px-8 py-3.5">
+        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 sm:gap-5 flex-wrap">
+            <Link to="/" className="flex items-center gap-2 shrink-0">
+              <span className="text-xl font-black tracking-[-0.055em] text-foreground">
+                Accord<span className="font-serif italic font-normal tracking-normal text-accent">.</span>
+              </span>
             </Link>
-          )}
 
-          {pubKey && isDashboard && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-white/[0.04] hover:bg-white/[0.08] rounded-full transition-colors border border-white/10 max-w-[180px] sm:max-w-[230px]"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
-                  <span className="truncate">{activeTitle}</span>
-                  <ChevronDown size={14} className={`shrink-0 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
-                </button>
+            {pubKey && !isDashboard && (
+              <Link to="/dashboard" className="px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+                Dashboard
+              </Link>
+            )}
 
-                {isDropdownOpen && (
-                  <div className="absolute top-full left-0 mt-2 w-64 bg-[#120b0a] border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-1.5 z-50">
-                    <div className="px-3.5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
-                      Select Campaign
-                    </div>
+            {pubKey && isDashboard && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium bg-white/[0.07] hover:bg-white/[0.12] rounded-full transition-colors border border-white/15 max-w-[180px] sm:max-w-[230px] text-foreground"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
+                    <span className="truncate">{activeTitle}</span>
+                    <ChevronDown size={14} className={`shrink-0 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={() => { setActiveContractId(CROWDFUND_CONTRACT_ID); setIsDropdownOpen(false); }}
-                      className={`w-full text-left px-4 py-2 text-sm hover:bg-white/5 transition-colors flex items-center gap-2 ${activeContractId === CROWDFUND_CONTRACT_ID ? 'text-accent font-semibold' : ''}`}
-                    >
-                      Official Campaign
-                    </button>
+                  {isDropdownOpen && (
+                    <div className="absolute top-full left-0 mt-2 w-64 bg-[#221d27] border border-white/20 rounded-2xl shadow-2xl overflow-hidden py-1.5 z-50">
+                      <div className="px-3.5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
+                        Select Campaign
+                      </div>
 
-                    {globalCampaigns.length > 0 && <div className="h-px bg-white/10 my-1 mx-3" />}
-
-                    {globalCampaigns.slice(0, 5).map((c) => (
                       <button
                         type="button"
-                        key={c.id}
-                        onClick={() => { setActiveContractId(c.id); setIsDropdownOpen(false); }}
-                        className={`w-full text-left px-4 py-2 text-sm hover:bg-white/5 transition-colors flex items-center gap-2 truncate ${activeContractId === c.id ? 'text-accent font-semibold' : ''}`}
-                        title={c.id}
+                        onClick={() => {
+                          setActiveContractId(CROWDFUND_CONTRACT_ID);
+                          setWorkspaceView('campaign');
+                          setIsDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-4 py-2 text-sm hover:bg-white/10 transition-colors flex items-center gap-2 ${activeContractId === CROWDFUND_CONTRACT_ID ? 'text-accent font-semibold' : 'text-foreground'}`}
                       >
-                        <span className="truncate">{c.title}</span>
+                        Official Campaign
                       </button>
-                    ))}
 
-                    <div className="h-px bg-white/10 my-1 mx-3" />
+                      {globalCampaigns.length > 0 && <div className="h-px bg-white/10 my-1 mx-3" />}
 
-                    <button
-                      type="button"
-                      onClick={() => { setLocalModalOpen(true); setIsDropdownOpen(false); }}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-white/5 transition-colors flex items-center gap-2 text-accent font-medium"
-                    >
-                      <PlusCircle size={15} /> Launch New...
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setIsBrowseModalOpen(true); setIsDropdownOpen(false); }}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-white/5 transition-colors flex items-center gap-2 text-foreground"
-                    >
-                      <Compass size={15} /> Browse All Campaigns...
-                    </button>
-                  </div>
-                )}
+                      {globalCampaigns.slice(0, 5).map((c) => (
+                        <button
+                          type="button"
+                          key={c.id}
+                          onClick={() => {
+                            setActiveContractId(c.id);
+                            setWorkspaceView('campaign');
+                            setIsDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-4 py-2 text-sm hover:bg-white/10 transition-colors flex items-center gap-2 truncate ${activeContractId === c.id ? 'text-accent font-semibold' : 'text-foreground'}`}
+                          title={c.id}
+                        >
+                          <span className="truncate">{c.title}</span>
+                        </button>
+                      ))}
+
+                      <div className="h-px bg-white/10 my-1 mx-3" />
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWorkspaceView('launch');
+                          setIsDropdownOpen(false);
+                        }}
+                        className="w-full text-left px-4 py-2 text-sm hover:bg-white/10 transition-colors flex items-center gap-2 text-accent font-medium"
+                      >
+                        <PlusCircle size={15} /> Launch New...
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setIsBrowseModalOpen(true); setIsDropdownOpen(false); }}
+                        className="w-full text-left px-4 py-2 text-sm hover:bg-white/10 transition-colors flex items-center gap-2 text-foreground"
+                      >
+                        <Compass size={15} /> Browse All Campaigns...
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsBrowseModalOpen(true)}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-foreground transition-colors"
+                >
+                  <Compass size={13} /> Explore
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceView(workspaceView === 'launch' ? 'campaign' : 'launch')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                    workspaceView === 'launch'
+                      ? 'bg-white/15 text-foreground border border-white/25 hover:bg-white/20'
+                      : 'bg-accent text-accent-foreground hover:bg-[#f7c96a]'
+                  }`}
+                >
+                  <PlusCircle size={13} /> {workspaceView === 'launch' ? 'Back to Campaign' : 'Launch'}
+                </button>
               </div>
+            )}
+          </div>
 
-              <button
-                type="button"
-                onClick={() => setIsBrowseModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <Compass size={13} /> Explore
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setLocalModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-accent text-accent-foreground hover:bg-[#f0c065] transition-colors"
-              >
-                <PlusCircle size={13} /> Launch
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 sm:gap-2.5 ml-auto">
-          <button
-            type="button"
-            onClick={toggleChat}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-accent/10 hover:bg-accent/20 border border-accent/35 text-accent transition-colors"
-            title="Open AI Copilot Chat"
-          >
-            <Sparkles size={13} />
-            <span className="hidden sm:inline">AI Copilot</span>
-            {hasDraft && <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />}
-          </button>
-
-          {pubKey ? (
-            <>
-              <div className="flex items-center border border-white/10 bg-white/[0.03] rounded-full py-1.5 px-3 sm:px-3.5 text-xs">
-                <Wallet size={13} className="text-muted-foreground mr-2 hidden sm:inline" />
-                <span className="font-mono text-foreground/90 mr-2 pr-2 border-r border-white/15">
-                  {pubKey.slice(0, 4)}...{pubKey.slice(-4)}
-                </span>
-                <span className="font-semibold text-accent font-mono">
-                  {balance ? `${balance} XLM` : <span className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin inline-block" />}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={disconnectWallet}
-                className="p-2 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-muted-foreground hover:text-foreground transition-colors"
-                title="Disconnect Wallet"
-                aria-label="Disconnect"
-              >
-                <LogOut size={15} />
-              </button>
-            </>
-          ) : (
+          <div className="flex items-center gap-2 sm:gap-2.5 ml-auto">
             <button
               type="button"
-              onClick={connectWallet}
-              className="bg-accent hover:bg-[#f0c065] text-accent-foreground px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2"
+              onClick={toggleChat}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-accent/15 hover:bg-accent/25 border border-accent/45 text-accent transition-colors ${
+                isDashboard ? 'lg:hidden' : ''
+              }`}
+              title="Open AI Copilot Chat"
             >
-              <Wallet size={14} /> Connect Wallet
+              <Sparkles size={13} />
+              <span>AI Copilot</span>
+              {hasDraft && <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />}
             </button>
-          )}
-        </div>
-      </div>
-    </nav>
 
-    {isCampaignModalOpen && (
-      <CreateCampaignModal
-        key={`${launchKey}-${pendingDraft ? 'draft' : 'manual'}`}
-        isOpen
-        initialDraft={pendingDraft}
-        onClose={handleCloseCampaignModal}
+            {pubKey ? (
+              <>
+                <div className="flex items-center border border-white/15 bg-white/[0.06] rounded-full py-1.5 px-3 sm:px-3.5 text-xs">
+                  <Wallet size={13} className="text-muted-foreground mr-2 hidden sm:inline" />
+                  <span className="font-mono text-foreground mr-2 pr-2 border-r border-white/20">
+                    {pubKey.slice(0, 4)}...{pubKey.slice(-4)}
+                  </span>
+                  <span className="font-semibold text-accent font-mono">
+                    {balance ? `${balance} XLM` : <span className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin inline-block" />}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={disconnectWallet}
+                  className="p-2 rounded-full bg-white/[0.07] hover:bg-white/[0.15] border border-white/15 text-foreground transition-colors"
+                  title="Disconnect Wallet"
+                  aria-label="Disconnect"
+                >
+                  <LogOut size={15} />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={connectWallet}
+                className="bg-accent hover:bg-[#f7c96a] text-accent-foreground px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2"
+              >
+                <Wallet size={14} /> Connect Wallet
+              </button>
+            )}
+          </div>
+        </div>
+      </nav>
+
+      <BrowseCampaignsModal
+        isOpen={isBrowseModalOpen}
+        onClose={() => setIsBrowseModalOpen(false)}
       />
-    )}
-    <BrowseCampaignsModal
-      isOpen={isBrowseModalOpen}
-      onClose={() => setIsBrowseModalOpen(false)}
-    />
     </>
   );
 }
