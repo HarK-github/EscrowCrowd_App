@@ -96,9 +96,18 @@
   transition: padding 0.6s var(--ease), background-color 0.6s var(--ease),
     box-shadow 0.6s var(--ease);
 }
-.accord .nav.is-scrolled {
-  padding: 16px 0;
-  background: rgba(5, 5, 5, 0.96);
+/* Scrolled: the bar itself stays transparent and the inner row becomes a floating pill. */
+.accord .nav.is-scrolled { padding: 14px 0; }
+.accord .nav__inner {
+  border-radius: 9999px;
+  transition: background-color 0.6s var(--ease), padding 0.6s var(--ease), width 0.6s var(--ease),
+    box-shadow 0.6s var(--ease);
+}
+.accord .nav.is-scrolled .nav__inner {
+  width: min(960px, 100% - 32px);
+  padding: 8px 8px 8px 24px;
+  background: rgba(24, 14, 12, 0.82);
+  box-shadow: 0 12px 40px -16px rgba(0, 0, 0, 0.7);
 }
 .accord .nav__inner {
   display: grid;
@@ -269,6 +278,52 @@
   font-size: 14px;
 }
 
+/* ─── How it works: four steps ─────────────────────────────────── */
+.accord .flow { position: relative; z-index: 3; background-color: var(--bg); padding: 112px 0 64px; }
+.accord .flow__title { font-size: clamp(30px, 3.8vw, 48px); line-height: 1; margin-bottom: 64px; }
+.accord .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; }
+.accord .step h3 { font-size: 22px; font-weight: 800; letter-spacing: -0.04em; margin-top: 12px; }
+.accord .step p { margin: 8px 0 0; font-size: 15px; color: var(--ink-60); }
+.accord .step__num {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 56px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+/* ─── Live campaigns ───────────────────────────────────────────── */
+.accord .live { position: relative; z-index: 3; background-color: var(--bg); padding: 64px 0 48px; }
+.accord .live__grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; align-items: start; }
+.accord .featured { padding: 36px; border-radius: 24px; background: #111; }
+.accord .featured__title { font-size: 28px; font-weight: 800; letter-spacing: -0.045em; }
+.accord .featured__amount { margin: 20px 0 12px; font-size: 16px; color: var(--ink-60); }
+.accord .featured__amount strong { color: var(--ink); font-weight: 700; font-size: 22px; }
+.accord .bar { height: 8px; border-radius: 9999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.accord .bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 1.2s var(--ease); }
+.accord .featured__meta { margin: 14px 0 0; font-size: 14px; color: var(--ink-60); }
+.accord .featured__status { text-transform: capitalize; color: var(--accent); }
+.accord .featured__cta { margin-top: 28px; }
+.accord .others { border-top: 1px solid var(--line-10); }
+.accord .others__item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line-10);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.accord .others__go { font-size: 14px; color: var(--ink-60); transition: color 0.5s var(--ease); }
+.accord .others__item:hover .others__go { color: var(--accent); }
+
 /* On-chain transparency panel (the shared dashboard component, kept on the landing page). */
 .accord .contracts { position: relative; z-index: 3; background-color: var(--bg); padding: 0 0 96px; }
 
@@ -314,6 +369,8 @@
   .accord .logos { grid-template-columns: repeat(2, 1fr); }
   .accord .features__head { grid-template-columns: 1fr; gap: 20px; }
   .accord .row { padding: 24px 0; }
+  .accord .steps { grid-template-columns: 1fr 1fr; gap: 32px; }
+  .accord .live__grid { grid-template-columns: 1fr; }
   .accord .hand { --hand-w: 58vw; }
   .accord .hand--left { left: calc(var(--hand-w) * -0.24); }
   .accord .hand--right { right: calc(var(--hand-w) * -0.24); }

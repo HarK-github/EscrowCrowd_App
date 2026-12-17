@@ -39,6 +39,13 @@ function paintHand(el: HTMLCanvasElement, grid: string[]) {
   }
 }
 
+const STEPS = [
+  ['Launch', 'A creator sets a goal and splits it into milestones.'],
+  ['Back', 'Backers pledge XLM. It locks in the contract, not in anyone\'s wallet.'],
+  ['Prove', 'Each milestone needs evidence. A verifier reviews it and backers can veto.'],
+  ['Release or refund', 'Approved work gets paid. If a campaign fails, backers take their share back.'],
+];
+
 const ROWS = [
   ['Paid per milestone', 'Each release needs verified evidence and a closed veto window.'],
   ['Backers hold the veto', 'Block a release with a vote weighted by your stake.'],
@@ -47,13 +54,24 @@ const ROWS = [
 ];
 
 export function LandingPage() {
-  const { pubKey, connectWallet, appError, isConnecting } = useStellar();
+  const { pubKey, connectWallet, appError, isConnecting, campaign, globalCampaigns, activeContractId, setActiveContractId } =
+    useStellar();
   const navigate = useNavigate();
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Connected wallets go straight to the dashboard; otherwise connect first.
   const primaryLabel = pubKey ? 'Open dashboard' : isConnecting ? 'Connecting…' : 'Connect wallet';
   const onPrimary = () => (pubKey ? navigate('/dashboard') : connectWallet());
+
+  // Live data the context already loads without a wallet: the featured campaign's state and all campaigns.
+  const campaigns = globalCampaigns ?? [];
+  const featuredTitle = campaigns.find((x) => x.id === activeContractId)?.title || 'Featured campaign';
+  const others = campaigns.filter((x) => x.id !== activeContractId).slice(0, 4);
+  const progress = campaign && campaign.goal > 0 ? Math.min(100, (campaign.totalRaised / campaign.goal) * 100) : 0;
+  const openCampaign = (id: string) => {
+    setActiveContractId?.(id);
+    onPrimary();
+  };
 
   useEffect(() => {
     const root = rootRef.current;
@@ -153,8 +171,8 @@ export function LandingPage() {
         <div className="nav__inner ac-container">
           <a href="#top" className="nav__logo">Accord<em>.</em></a>
           <nav className="nav__links" aria-label="Primary">
-            <a href="#mission">Mission</a>
-            <a href="#how">How it works</a>
+            <a href="#flow">How it works</a>
+            <a href="#live">Live campaigns</a>
             <a href={REPO} target="_blank" rel="noopener noreferrer">Source</a>
           </nav>
           <button type="button" onClick={onPrimary} className="btn btn--primary nav__cta" disabled={isConnecting}>
@@ -184,7 +202,7 @@ export function LandingPage() {
               <button type="button" onClick={onPrimary} className="btn btn--primary" disabled={isConnecting}>
                 {primaryLabel}
               </button>
-              <a href="#how" className="btn btn--ghost">How it works</a>
+              <a href="#live" className="btn btn--ghost">See live campaigns</a>
             </div>
             {appError && <p className="hero__error" role="alert">{appError}</p>}
           </div>
@@ -205,6 +223,75 @@ export function LandingPage() {
               <li className="logo logo--ipfs">IPFS</li>
               <li className="logo logo--gemini">Gemini</li>
             </ul>
+          </div>
+        </section>
+
+        <section className="flow" id="flow">
+          <div className="ac-container">
+            <h2 className="flow__title reveal">From pledge <em>to payout.</em></h2>
+            <ol className="steps">
+              {STEPS.map(([title, body], i) => (
+                <li key={title} className="step reveal" style={{ '--d': `${i * 90}ms` } as React.CSSProperties}>
+                  <span className="step__num" aria-hidden="true">{i + 1}</span>
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="live" id="live">
+          <div className="ac-container">
+            <div className="features__head">
+              <h2 className="features__title reveal">Live on <em>testnet.</em></h2>
+              <p className="features__lede reveal" style={{ '--d': '100ms' } as React.CSSProperties}>
+                {campaigns.length > 0
+                  ? `${campaigns.length} campaign${campaigns.length === 1 ? '' : 's'} running on Stellar right now.`
+                  : 'Real campaigns, read straight from the chain.'}
+              </p>
+            </div>
+
+            <div className="live__grid">
+              <article className="featured reveal">
+                <h3 className="featured__title">{featuredTitle}</h3>
+                {campaign ? (
+                  <>
+                    <p className="featured__amount">
+                      <strong>{campaign.totalRaised}</strong> of {campaign.goal} XLM raised
+                    </p>
+                    <div className="bar" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label="Funding progress">
+                      <span style={{ width: `${progress}%` }} />
+                    </div>
+                    <p className="featured__meta">
+                      <span className="featured__status">{campaign.status}</span>
+                      {campaign.milestoneCount ? ` · ${campaign.milestoneCount} milestones` : ''}
+                    </p>
+                  </>
+                ) : (
+                  <p className="featured__meta">Loading live data…</p>
+                )}
+                <button type="button" onClick={onPrimary} className="btn btn--primary featured__cta" disabled={isConnecting}>
+                  {campaign?.status === 'active'
+                    ? pubKey ? 'Back this campaign' : 'Connect to back it'
+                    : pubKey ? 'View in dashboard' : 'Connect to view'}
+                </button>
+              </article>
+
+              {/* No reveal class: this list renders after data loads, so the observer set up on mount never sees it. */}
+              {others.length > 0 && (
+                <ul className="others">
+                  {others.map((x) => (
+                    <li key={x.id}>
+                      <button type="button" className="others__item" onClick={() => openCampaign(x.id)}>
+                        <span>{x.title}</span>
+                        <span className="others__go">View</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </section>
 
