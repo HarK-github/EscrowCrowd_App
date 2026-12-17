@@ -7,53 +7,49 @@
 
 **EscrowCrowd** is a decentralized, trustless crowdfunding and escrow platform built on the **Stellar network** using **Soroban smart contracts**. It guarantees that backer funds are held in transparent, automated escrow and only released to campaign creators when target funding goals are achieved before deadlines. If a campaign fails to reach its goal, backers are guaranteed refunds without intermediaries.
 
+> **Upgrading to PledgeProof:** See [PLAN.md](PLAN.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the legacy [docs/documentation.md](docs/documentation.md).
+
 ---
 
 ## Demo video: https://drive.google.com/file/d/1mgehQliBfAuGfMMY_2ceGnMjw4RyBaim/view?usp=sharing
 
 ## 🌟 Application Preview
- ![Landing Page](./src/assets/Stellar-dApp-front.png) 
+ ![Landing Page](./frontend/src/assets/Stellar-dApp-front.png) 
 
 | Dashboard | Wallet Selection | Connecting Wallet | Transaction Popup | Transaction Complete |
 |---|---|---|---|---|
-| ![Dashboard](./public/screenshots/dashboard.png) | ![Wallet Selection](./public/screenshots/disconnected.png) | ![Connecting Wallet](./public/screenshots/connecting.png) | ![Transaction Popup](./public/screenshots/transaction_popup1.png) | ![Transaction Complete](./public/screenshots/transaction%20complete.png) |
+| ![Dashboard](./frontend/public/screenshots/dashboard.png) | ![Wallet Selection](./frontend/public/screenshots/disconnected.png) | ![Connecting Wallet](./frontend/public/screenshots/connecting.png) | ![Transaction Popup](./frontend/public/screenshots/transaction_popup1.png) | ![Transaction Complete](./frontend/public/screenshots/transaction%20complete.png) |
 
 ---
 
 ## ✨ Key Features
 
 - **Smart Contract Escrow:** Absolute trust. Backers' XLM is locked securely by Soroban until funding goals and deadlines are validated on-chain.
-- **Inter-Contract Reputation Badges:** Autonomous on-chain invocation awarding "Top Supporter" badges for contributions $\ge 100\text{ XLM}$.
+- **Inter-Contract Reputation Badges *(Planned)*:** Future integration for awarding "Top Supporter" badges on contributions $\ge 100\text{ XLM}$ (the `RewardBadge` contract source is not in this repository and `CrowdfundContract::donate()` does not invoke it yet).
 - **Hybrid Real-Time Architecture:** A dedicated Node.js/Socket.IO backend continuously indexes blockchain events, streaming live donation feeds and progress bar updates instantly to the UI.
 - **Graceful Decentralized Fallback:** If the backend socket disconnects, the frontend seamlessly degrades to direct on-chain Soroban RPC polling, ensuring 100% uptime without a centralized single point of failure.
-- **Automated Refund Protection:** Guaranteed refunds for unmet funding goals.
+- **Automated Refund Protection:** Guaranteed `refund(donor)` claims for unmet funding goals after the campaign deadline.
 - **Stellar Speed:** Near-instant settlement and low transaction fees on Stellar Testnet.
 - **Modern Responsive UI:** Glassmorphism, dynamic animations, mobile-first responsive stacking, and accessible touch targets down to 320px.
 
 ---
 
-## 🏛️ Smart Contract Architecture & Inter-Contract Communication
+## 🏛️ Smart Contract Architecture
 
-The system is built on two distinct, interlocking Soroban smart contracts operating on the Stellar Testnet:
+The repository currently contains two Soroban smart contracts operating on Stellar Testnet:
 
-1. **CrowdfundContract (`CANOYAM53...7AYA`)**: The core escrow vault. It securely locks contributed XLM, tracks deadline timestamps and goal thresholds, manages donor contribution ledgers, and enables creator withdrawals or automated refunds.
-2. **RewardBadge Contract (`CAA3IZ7SV...WISD`)**: An auxiliary on-chain badge/reputation contract. When a backer contributes $\ge 100\text{ XLM}$, the `CrowdfundContract` directly performs an **inter-contract invocation** to `award_badge()` in the donor's account.
+1. **CrowdfundContract (`CANOYAM53...7AYA`)**: The core escrow vault (`contracts/contracts/crowdfund`). It locks contributed XLM, tracks deadline timestamps and goal thresholds, manages donor contribution ledgers, and handles creator withdrawals or donor refunds when a campaign fails to meet its goal.
+2. **ProjectFactory (`contracts/contracts/factory`)**: An on-chain registry (`register_campaign`, `get_all_campaigns`, `get_campaign_metadata`) for discovering deployed campaigns.
+
+> **Planned (`RewardBadge`):** Inter-contract `award_badge()` invocations via `env.try_invoke_contract()` are planned for a later milestone; `CrowdfundContract::donate()` currently only transfers tokens and updates escrow state.
 
 ```mermaid
 flowchart TD
-    A["Backer / Donor"] -->|"1. donate(100 XLM)"| B["CrowdfundContract"]
+    A["Backer / Donor"] -->|"1. donate(amount)"| B["CrowdfundContract"]
     B -->|"Verifies active deadline"| B
     B -->|"Holds XLM in trustless escrow"| B
-    B -->|"Updates contribution state"| B
-    B -->|"2. Cross-contract call: award_badge(donor, tier=1)"| C["RewardBadge Contract"]
-    C -->|"Mints 'Top Supporter' Badge"| C
-    C -->|"Emits badge awarded event"| C
+    B -->|"Updates contribution state & emits donate event"| B
 ```
-
-### ⚖️ Critical Design Decision: Cross-Contract Error Handling
-> **Tradeoff Rationale:** In `CrowdfundContract::donate()`, the cross-contract call to `RewardBadge` is wrapped using `env.try_invoke_contract()`. If the badge contract runs out of gas, is upgraded, or fails, the core donation **does not roll back**.
->
-> *Financial integrity is prioritized over ancillary gamification:* a donor's financial pledge must succeed reliably even if non-critical reward metadata encounters transient issues.
 
 ---
 
@@ -77,16 +73,12 @@ EscrowCrowd includes an integrated **Contract Transparency Panel** directly in t
 | Contract / Action | Address / Transaction Hash | Explorer Link |
 |---|---|---|
 | **Crowdfund Escrow Contract** | `CANOYAM53C5Q6DNECYVNIQAQN5VI4GMWRXPGQ6CDTHNZBWPBAJ3A7AYA` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CANOYAM53C5Q6DNECYVNIQAQN5VI4GMWRXPGQ6CDTHNZBWPBAJ3A7AYA) |
-| **RewardBadge Contract** | `CAA3IZ7SVURXJP5YNZL66BKGKXOJWSP2KRVUJDRXIECGR3KHDGA4WISD` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CAA3IZ7SVURXJP5YNZL66BKGKXOJWSP2KRVUJDRXIECGR3KHDGA4WISD) |
 | **Deployment Transaction** | `93e4b3b2fc78ef5bfd1bf4cd31364c0f1c1cf63cb3164767c9c547780957168a` | [View Deployment Tx](https://stellar.expert/explorer/testnet/tx/93e4b3b2fc78ef5bfd1bf4cd31364c0f1c1cf63cb3164767c9c547780957168a) |
-| **Cross-Contract Proof Tx** | `515e8f8f639c581bb97a67feae84a5dae0e5045935d45df19a01be6f5f8a1da5` | [View Cross-Contract Tx](https://stellar.expert/explorer/testnet/tx/515e8f8f639c581bb97a67feae84a5dae0e5045935d45df19a01be6f5f8a1da5) |
 
 ---
 
-### 1. Centralized Contract Factory (Implemented)
-To solve the issue of contract upgradability and fragmentation, EscrowCrowd now uses a **Factory Contract Pattern**. Instead of users individually deploying contracts, the Factory maintains the latest, most secure WASM hash and deploys instances natively on-chain.
-- **Global Discovery:** The Factory maintains a registry of all deployed campaigns and their metadata, allowing the frontend to dynamically list every active campaign.
-- **RewardBadge Hardening:** The `RewardBadge` contract now enforces a caller allowlist. Only campaigns legitimately deployed and registered by the Factory are authorized to mint badges, elegantly closing a major security gap.
+### 1. Contract Registry (`ProjectFactory`)
+`ProjectFactory` maintains an on-chain registry of campaigns and their metadata (`register_campaign`, `get_all_campaigns`, `get_campaign_metadata`), allowing the frontend to discover registered campaigns. (Factory-driven WASM deployment is planned in [PLAN.md](PLAN.md) Phase 1; `RewardBadge` integration is planned.)
 
 ### 2. Hybrid Real-Time Event Indexing (Implemented)
 Initially, the frontend queried the Stellar RPC directly to discover campaigns and poll for donation events. However, polling scales poorly with thousands of users.
@@ -179,20 +171,20 @@ sequenceDiagram
 
 ## ⚙️ Continuous Integration (CI/CD)
 
-The repository includes a comprehensive GitHub Actions workflow (`.github/workflows/ci.yml`) validating every commit:
-- **Rust Toolchain:** Pinned to `1.81.0` with `wasm32-unknown-unknown` target.
-- **Contract Compilation & Tests:** `cargo build --target wasm32-unknown-unknown --release` and `cargo test` (5 smart contract unit tests).
-- **Frontend Quality Assurance:** `oxlint` linting, Vitest unit test suite (6 frontend tests), and Vite production bundle compilation.
+The repository includes a GitHub Actions workflow (`.github/workflows/ci.yml`) validating every commit:
+- **Rust Toolchain:** Stable toolchain with `wasm32v1-none` target (`cargo build --target wasm32v1-none --release` and `cargo test` in `contracts/`).
+- **Frontend Quality Assurance:** `oxlint` linting, Vitest unit test suite, and Vite production bundle compilation in `frontend/`.
+- **Backend Tests:** `npm test` (`node --test`) in `backend/`.
 
 ---
 
 ## 🚀 Local Development Setup
 
 ### 1. Prerequisites
-- [Node.js](https://nodejs.org/) (v18 or v20)
-- [Rust](https://rustup.rs/) (v1.81.0 recommended) with `wasm32-unknown-unknown` target:
+- [Node.js](https://nodejs.org/) (v20+)
+- [Rust](https://rustup.rs/) with `wasm32v1-none` target:
   ```bash
-  rustup target add wasm32-unknown-unknown
+  rustup target add wasm32v1-none
   ```
 - A Stellar wallet extension (e.g. [Freighter](https://www.freighter.app/)) set to **Stellar Testnet**.
 - Testnet XLM funded via [Stellar Friendbot](https://laboratory.stellar.org/#account-creator).
@@ -200,7 +192,7 @@ The repository includes a comprehensive GitHub Actions workflow (`.github/workfl
 ### 2. Installation
 ```bash
 git clone https://github.com/HarK-github/EscrowCrowd_App.git
-cd EscrowCrowd_App
+cd EscrowCrowd_App/frontend
 npm install
 ```
 
@@ -212,7 +204,6 @@ cp .env.example .env
 Ensure `.env` contains the required testnet configurations:
 ```ini
 VITE_CROWDFUND_CONTRACT_ID=CANOYAM53C5Q6DNECYVNIQAQN5VI4GMWRXPGQ6CDTHNZBWPBAJ3A7AYA
-VITE_REWARD_BADGE_CONTRACT_ID=CAA3IZ7SVURXJP5YNZL66BKGKXOJWSP2KRVUJDRXIECGR3KHDGA4WISD
 VITE_HORIZON_URL=https://horizon-testnet.stellar.org
 VITE_SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
 VITE_STELLAR_NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
@@ -220,6 +211,7 @@ VITE_STELLAR_NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
 
 ### 4. Run Development Server
 ```bash
+cd frontend
 npm run dev
 ```
 Navigate to `http://localhost:5173`.
@@ -236,11 +228,19 @@ cargo test
 
 ### Frontend Unit & Component Tests (Vitest)
 ```bash
+cd frontend
 npm run test
+```
+
+### Backend Tests (Node)
+```bash
+cd backend
+npm test
 ```
 
 ### Linting & Production Build
 ```bash
+cd frontend
 npm run lint
 npm run build
 ```
