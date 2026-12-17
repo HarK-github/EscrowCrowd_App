@@ -201,18 +201,18 @@ export function MilestonePanel({
   };
 
   return (
-    <div className="liquid-glass rounded-2xl p-5 sm:p-6 border border-white/10 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+    <div className="rounded-2xl bg-[#0d0807]/75 p-5 sm:p-6 border border-white/10 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div>
-          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+          <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.14em]">
             Milestones &amp; Escrow Verification
           </h2>
           {metadata?.title && (
-            <p className="text-base font-semibold text-white mt-1">{metadata.title}</p>
+            <p className="text-base font-bold text-foreground mt-1">{metadata.title}</p>
           )}
-          <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap gap-3">
-            <span>Phase: <strong className="text-white">{PHASE_LABELS[phase] ?? campaign.status}</strong></span>
-            <span>Released: <strong className="text-white">{campaign.released ?? 0} XLM</strong></span>
+          <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-3">
+            <span>Phase: <strong className="text-foreground">{PHASE_LABELS[phase] ?? campaign.status}</strong></span>
+            <span>Released: <strong className="text-accent font-mono">{campaign.released ?? 0} XLM</strong></span>
             {campaign.metaCid && (
               <a
                 href={getIpfsViewUrl(campaign.metaCid)}
@@ -236,7 +236,7 @@ export function MilestonePanel({
                   finalizeCampaign(pubKey, useSponsor, setActionStatus)
                 )
               }
-              className="px-4 py-2 rounded-lg bg-accent text-accent-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+              className="px-4 py-2 rounded-full bg-accent text-accent-foreground text-xs font-semibold hover:bg-[#f0c065] disabled:opacity-50"
             >
               Finalize Campaign
             </button>
@@ -251,7 +251,7 @@ export function MilestonePanel({
                   claimRefund(pubKey, useSponsor, setActionStatus)
                 )
               }
-              className="px-4 py-2 rounded-lg bg-amber-500 text-black text-xs font-semibold hover:bg-amber-400 disabled:opacity-50 flex items-center gap-1.5"
+              className="px-4 py-2 rounded-full bg-accent text-accent-foreground text-xs font-semibold hover:bg-[#f0c065] disabled:opacity-50 flex items-center gap-1.5"
             >
               <RotateCcw size={13} /> Claim refund
             </button>
@@ -299,7 +299,7 @@ export function MilestonePanel({
           return (
             <div
               key={ms.idx}
-              className="p-4 rounded-xl bg-black/30 border border-white/10 space-y-3"
+              className="p-4 sm:p-5 rounded-xl bg-black/35 border border-white/[0.08] hover:border-white/15 transition-colors space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>

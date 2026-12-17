@@ -5,6 +5,8 @@ import '@testing-library/jest-dom';
 import { BrowserRouter } from 'react-router-dom';
 import { LandingPage } from './LandingPage';
 import { DashboardPage } from './DashboardPage';
+import { CopilotProvider } from '../context/CopilotContext';
+import { GlobalCopilotDock } from '../components/GlobalCopilotDock';
 import * as UseStellarModule from '../context/StellarContext';
 
 global.IntersectionObserver = class IntersectionObserver {
@@ -310,6 +312,31 @@ describe('Frontend Tests', () => {
     expect(
       screen.getByText(/Files are public on IPFS forever\. Blur personal details first\./i)
     ).toBeInTheDocument();
+  });
+
+  test('AI Copilot chat dock is always accessible across routes', () => {
+    (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
+      pubKey: '',
+      connectWallet: vi.fn(),
+      customCampaigns: [],
+      globalCampaigns: [],
+      activeContractId: 'MOCK_CONTRACT_ID',
+    });
+
+    render(
+      <CopilotProvider>
+        <BrowserRouter>
+          <LandingPage />
+          <GlobalCopilotDock />
+        </BrowserRouter>
+      </CopilotProvider>
+    );
+
+    const openBtn = screen.getByRole('button', { name: /Open AI Copilot Chat/i });
+    expect(openBtn).toBeInTheDocument();
+    fireEvent.click(openBtn);
+    expect(screen.getByRole('region', { name: /Campaign copilot/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Message the copilot/i)).toBeInTheDocument();
   });
 });
 

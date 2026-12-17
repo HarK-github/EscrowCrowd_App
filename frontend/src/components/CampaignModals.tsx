@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Plus,
   Trash2,
+  Search,
 } from 'lucide-react';
 import { useStellar } from '../context/StellarContext';
 import {
@@ -24,6 +25,7 @@ import { CopilotChat, type CopilotDraft } from './CopilotChat';
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialDraft?: CopilotDraft | null;
 }
 
 interface WizardMilestone {
@@ -38,6 +40,7 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
   const navigate = useNavigate();
   const [campaignStates, setCampaignStates] = useState<Record<string, CampaignState>>({});
   const [isLoadingStates, setIsLoadingStates] = useState(true);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -72,6 +75,12 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
 
   if (!isOpen) return null;
 
+  const filteredCampaigns = globalCampaigns.filter((c) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q);
+  });
+
   const handleSelectCampaign = (id: string) => {
     setActiveContractId(id);
     onClose();
@@ -79,32 +88,54 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="liquid-glass border border-white/10 rounded-2xl shadow-xl backdrop-blur-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-        <div className="flex justify-between items-center p-5 border-b border-white/5 bg-white/[0.02]">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <Compass size={18} className="text-blue-400" /> Browse Campaigns
-          </h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="bg-[#0d0807] border border-white/15 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+        <div className="flex justify-between items-center p-5 border-b border-white/[0.08] bg-white/[0.02]">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight flex items-center gap-2 text-foreground">
+              <Compass size={18} className="text-accent" /> Explore <span className="font-serif italic font-normal text-accent">Campaigns</span>
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {globalCampaigns.length} milestone contracts registered on Stellar Testnet
+            </p>
+          </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-muted-foreground hover:text-white transition-colors"
+            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors"
+            aria-label="Close"
           >
             <X size={20} />
           </button>
         </div>
 
+        <div className="px-5 sm:px-6 pt-4">
+          <div className="relative">
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by campaign title or contract address…"
+              className="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent/50"
+            />
+          </div>
+        </div>
+
         <div className="p-5 sm:p-6 overflow-y-auto">
-          {globalCampaigns.length === 0 ? (
+          {filteredCampaigns.length === 0 ? (
             <div className="text-center flex flex-col items-center py-12">
-              <Rocket className="text-muted-foreground mb-4 opacity-50" size={48} />
-              <h3 className="text-xl font-semibold mb-2">No Campaigns Found</h3>
-              <p className="text-muted-foreground max-w-md">
-                There are currently no campaigns registered in the Factory contract.
+              <Rocket className="text-muted-foreground mb-4 opacity-50" size={44} />
+              <h3 className="text-lg font-semibold mb-1">No Campaigns Found</h3>
+              <p className="text-sm text-muted-foreground max-w-md">
+                {globalCampaigns.length === 0
+                  ? 'There are currently no campaigns registered in the Factory contract.'
+                  : 'No campaigns match your search filter.'}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {globalCampaigns.map((campaign) => {
+              {filteredCampaigns.map((campaign) => {
                 const state = campaignStates[campaign.id];
                 const isLoaded = !!state;
 
@@ -171,35 +202,58 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
   );
 }
 
-export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
+export function CreateCampaignModal({ isOpen, onClose, initialDraft }: ModalProps) {
   const { pubKey, balance, setActiveContractId, fetchGlobalCampaigns } = useStellar();
   const { createCampaign, isSubmitting } = useFactoryContract();
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [goal, setGoal] = useState('100');
+  const [title, setTitle] = useState(initialDraft?.title ?? '');
+  const [description, setDescription] = useState(initialDraft?.description ?? '');
+  const [goal, setGoal] = useState(initialDraft ? String(initialDraft.goalXlm) : '100');
   const [duration, setDuration] = useState('10');
   const [durationUnit, setDurationUnit] = useState('minutes');
   const [vetoWindowSecs, setVetoWindowSecs] = useState('300');
   const [verifierAddress, setVerifierAddress] = useState(DEFAULT_VERIFIER_ADDRESS);
-  const [milestones, setMilestones] = useState<WizardMilestone[]>([
-    {
-      title: 'Milestone 1: Prototype & Invoice',
-      percent: '40',
-      dueOffsetMinutes: '60',
-      checklistText: 'invoice, photo_proof',
-    },
-    {
-      title: 'Milestone 2: Final Delivery',
-      percent: '60',
-      dueOffsetMinutes: '120',
-      checklistText: 'delivery_receipt, final_report',
-    },
-  ]);
+  const [milestones, setMilestones] = useState<WizardMilestone[]>(
+    initialDraft?.milestones?.length
+      ? initialDraft.milestones.map((m) => ({
+          title: m.title,
+          percent: String(m.percent),
+          dueOffsetMinutes: String(m.dueOffsetMinutes),
+          checklistText: m.checklist.join(', '),
+        }))
+      : [
+          {
+            title: 'Milestone 1: Prototype & Invoice',
+            percent: '40',
+            dueOffsetMinutes: '60',
+            checklistText: 'invoice, photo_proof',
+          },
+          {
+            title: 'Milestone 2: Final Delivery',
+            percent: '60',
+            dueOffsetMinutes: '120',
+            checklistText: 'delivery_receipt, final_report',
+          },
+        ]
+  );
 
   const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState('');
   const [successContractId, setSuccessContractId] = useState('');
+
+  const applyDraft = (d: CopilotDraft) => {
+    setTitle(d.title);
+    setDescription(d.description);
+    setGoal(String(d.goalXlm));
+    setMilestones(
+      d.milestones.map((m) => ({
+        title: m.title,
+        percent: String(m.percent),
+        dueOffsetMinutes: String(m.dueOffsetMinutes),
+        checklistText: m.checklist.join(', '),
+      }))
+    );
+  };
 
   if (!isOpen) return null;
 
@@ -226,20 +280,6 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
 
   const updateMilestone = (idx: number, field: keyof WizardMilestone, value: string) => {
     setMilestones((prev) => prev.map((m, i) => (i === idx ? { ...m, [field]: value } : m)));
-  };
-
-  const applyDraft = (d: CopilotDraft) => {
-    setTitle(d.title);
-    setDescription(d.description);
-    setGoal(String(d.goalXlm));
-    setMilestones(
-      d.milestones.map((m) => ({
-        title: m.title,
-        percent: String(m.percent),
-        dueOffsetMinutes: String(m.dueOffsetMinutes),
-        checklistText: m.checklist.join(', '),
-      }))
-    );
   };
 
   const handleDeploy = async (e: React.FormEvent) => {
@@ -316,16 +356,18 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="liquid-glass border border-white/10 rounded-2xl shadow-xl backdrop-blur-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="flex justify-between items-center p-5 border-b border-white/5 bg-white/[0.02]">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <Rocket size={18} className="text-accent" /> Launch Milestone Campaign
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="bg-[#0d0807] border border-white/15 rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh]">
+        <div className="flex justify-between items-center px-5 py-4 border-b border-white/[0.08] bg-white/[0.02]">
+          <h2 className="text-lg font-bold tracking-tight flex items-center gap-2 text-foreground">
+            <Rocket size={18} className="text-accent" /> Launch Milestone <span className="font-serif italic font-normal text-accent">Campaign</span>
           </h2>
           <button
+            type="button"
             onClick={handleClose}
             disabled={isSubmitting}
-            className="text-muted-foreground hover:text-white transition-colors disabled:opacity-50"
+            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors disabled:opacity-50"
+            aria-label="Close"
           >
             <X size={20} />
           </button>
@@ -333,7 +375,7 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
 
         <div className="p-5 sm:p-6 overflow-y-auto">
           {successContractId ? (
-            <div className="flex flex-col items-center justify-center text-center py-6 animate-in zoom-in-95">
+            <div className="flex flex-col items-center justify-center text-center py-8 max-w-md mx-auto animate-in zoom-in-95">
               <div className="w-16 h-16 rounded-full bg-green-500/20 border border-green-500/30 flex items-center justify-center mb-4 text-green-400">
                 <CheckCircle2 size={32} />
               </div>
@@ -376,8 +418,12 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleDeploy} className="flex flex-col gap-4">
-              <CopilotChat onApply={applyDraft} disabled={isSubmitting} />
+            <form onSubmit={handleDeploy} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-5 lg:sticky lg:top-0">
+                <CopilotChat onApply={applyDraft} disabled={isSubmitting} />
+              </div>
+
+              <div className="lg:col-span-7 flex flex-col gap-4">
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
@@ -572,7 +618,7 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
               <button
                 type="submit"
                 disabled={isSubmitting || !hasEnoughBalance || !pubKey}
-                className="w-full mt-1 py-3.5 bg-accent text-accent-foreground rounded-xl font-semibold hover:bg-emerald-400 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                className="w-full mt-1 py-3.5 bg-accent hover:bg-[#f0c065] text-accent-foreground rounded-xl font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {isSubmitting ? (
                   <>
@@ -582,6 +628,7 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
                   'Create Campaign via Factory'
                 )}
               </button>
+              </div>
             </form>
           )}
         </div>

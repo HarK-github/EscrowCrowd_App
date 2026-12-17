@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useStellar } from '../context/StellarContext';
+import { useCopilot } from '../context/useCopilot';
 import { ContractInfoPanel } from '../components/ContractInfoPanel';
 import { ASCII_HAND_LEFT, ASCII_HAND_RIGHT } from '../assets/asciiHands';
 import './landing.css';
@@ -56,6 +57,7 @@ const ROWS = [
 export function LandingPage() {
   const { pubKey, connectWallet, appError, isConnecting, campaign, globalCampaigns, activeContractId, setActiveContractId } =
     useStellar();
+  const { openChat } = useCopilot();
   const navigate = useNavigate();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -173,6 +175,7 @@ export function LandingPage() {
           <nav className="nav__links" aria-label="Primary">
             <a href="#flow">How it works</a>
             <a href="#live">Live campaigns</a>
+            <button type="button" onClick={openChat}>AI Copilot</button>
             <a href={REPO} target="_blank" rel="noopener noreferrer">Source</a>
           </nav>
           <button type="button" onClick={onPrimary} className="btn btn--primary nav__cta" disabled={isConnecting}>
@@ -203,6 +206,9 @@ export function LandingPage() {
                 {primaryLabel}
               </button>
               <a href="#live" className="btn btn--ghost">See live campaigns</a>
+              <button type="button" onClick={openChat} className="btn btn--ghost">
+                Plan with AI
+              </button>
             </div>
             {appError && <p className="hero__error" role="alert">{appError}</p>}
           </div>
