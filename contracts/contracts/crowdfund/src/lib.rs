@@ -12,6 +12,7 @@ pub enum DataKey {
     TotalRaised,
     Token,
     Donation(Address),
+    Withdrawn,
 }
 
 #[contracttype]
@@ -149,12 +150,69 @@ impl CrowdfundContract {
         if total_raised < goal {
             panic!("Goal not met");
         }
+        if env
+            .storage()
+            .instance()
+            .get::<_, bool>(&DataKey::Withdrawn)
+            .unwrap_or(false)
+        {
+            panic!("Funds already withdrawn");
+        }
+
+        env.storage().instance().set(&DataKey::Withdrawn, &true);
 
         let token_id: Address = env.storage().instance().get(&DataKey::Token).unwrap();
         let token_client = token::Client::new(&env, &token_id);
-        
+
         // Transfer all raised funds to the creator
         token_client.transfer(&env.current_contract_address(), &creator, &total_raised);
+
+        #[allow(deprecated)]
+        env.events().publish(
+            (soroban_sdk::symbol_short!("withdraw"), creator.clone()),
+            total_raised,
+        );
+
+        env.storage().instance().extend_ttl(100_000, 100_000);
+    }
+
+    /// Refund a donor's contribution if the campaign missed its goal after the deadline
+    pub fn refund(env: Env, donor: Address) {
+        let deadline: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::Deadline)
+            .expect("not initialized");
+        let goal: i128 = env.storage().instance().get(&DataKey::Goal).unwrap();
+        let total_raised: i128 = env.storage().instance().get(&DataKey::TotalRaised).unwrap();
+
+        if env.ledger().timestamp() < deadline {
+            panic!("Campaign is still active");
+        }
+        if total_raised >= goal {
+            panic!("Goal was met");
+        }
+
+        let donation_key = DataKey::Donation(donor.clone());
+        let donation: i128 = env.storage().persistent().get(&donation_key).unwrap_or(0);
+        if donation <= 0 {
+            panic!("No donation to refund");
+        }
+
+        // Zero recorded donation before transfer so repeat calls fail
+        env.storage().persistent().set(&donation_key, &0i128);
+
+        let token_id: Address = env.storage().instance().get(&DataKey::Token).unwrap();
+        let token_client = token::Client::new(&env, &token_id);
+        token_client.transfer(&env.current_contract_address(), &donor, &donation);
+
+        #[allow(deprecated)]
+        env.events().publish(
+            (soroban_sdk::symbol_short!("refund"), donor.clone()),
+            donation,
+        );
+
+        env.storage().instance().extend_ttl(100_000, 100_000);
     }
 }
 

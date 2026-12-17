@@ -98,3 +98,120 @@ fn test_donate_and_withdraw_lifecycle() {
     assert_eq!(token_client.balance(&creator), 100_000_000);
     assert_eq!(token_client.balance(&contract_id), 0);
 }
+
+#[test]
+#[should_panic(expected = "Funds already withdrawn")]
+fn test_double_withdraw_fails() {
+    let (env, contract_id, creator, token_id, _) = setup_env();
+    let client = CrowdfundContractClient::new(&env, &contract_id);
+    let token_admin_client = token::StellarAssetClient::new(&env, &token_id);
+
+    let goal: i128 = 100_000_000;
+    let deadline: u64 = env.ledger().timestamp() + 1000;
+    client.create_campaign(&creator, &token_id, &goal, &deadline);
+
+    let donor = Address::generate(&env);
+    token_admin_client.mint(&donor, &100_000_000);
+    client.donate(&donor, &100_000_000);
+
+    env.ledger().with_mut(|li| {
+        li.timestamp = deadline + 1;
+    });
+
+    client.withdraw(&creator);
+    client.withdraw(&creator);
+}
+
+#[test]
+fn test_refund_after_failed_goal() {
+    let (env, contract_id, creator, token_id, _) = setup_env();
+    let client = CrowdfundContractClient::new(&env, &contract_id);
+    let token_client = token::Client::new(&env, &token_id);
+    let token_admin_client = token::StellarAssetClient::new(&env, &token_id);
+
+    let goal: i128 = 100_000_000;
+    let deadline: u64 = env.ledger().timestamp() + 1000;
+    client.create_campaign(&creator, &token_id, &goal, &deadline);
+
+    let donor = Address::generate(&env);
+    token_admin_client.mint(&donor, &40_000_000);
+    client.donate(&donor, &40_000_000);
+    assert_eq!(token_client.balance(&donor), 0);
+    assert_eq!(token_client.balance(&contract_id), 40_000_000);
+
+    env.ledger().with_mut(|li| {
+        li.timestamp = deadline + 1;
+    });
+
+    assert_eq!(
+        client.get_campaign_state().status,
+        String::from_str(&env, "failed")
+    );
+
+    client.refund(&donor);
+    assert_eq!(token_client.balance(&donor), 40_000_000);
+    assert_eq!(token_client.balance(&contract_id), 0);
+}
+
+#[test]
+#[should_panic(expected = "Campaign is still active")]
+fn test_refund_before_deadline_fails() {
+    let (env, contract_id, creator, token_id, _) = setup_env();
+    let client = CrowdfundContractClient::new(&env, &contract_id);
+    let token_admin_client = token::StellarAssetClient::new(&env, &token_id);
+
+    let goal: i128 = 100_000_000;
+    let deadline: u64 = env.ledger().timestamp() + 1000;
+    client.create_campaign(&creator, &token_id, &goal, &deadline);
+
+    let donor = Address::generate(&env);
+    token_admin_client.mint(&donor, &40_000_000);
+    client.donate(&donor, &40_000_000);
+
+    client.refund(&donor);
+}
+
+#[test]
+#[should_panic(expected = "Goal was met")]
+fn test_refund_when_goal_met_fails() {
+    let (env, contract_id, creator, token_id, _) = setup_env();
+    let client = CrowdfundContractClient::new(&env, &contract_id);
+    let token_admin_client = token::StellarAssetClient::new(&env, &token_id);
+
+    let goal: i128 = 100_000_000;
+    let deadline: u64 = env.ledger().timestamp() + 1000;
+    client.create_campaign(&creator, &token_id, &goal, &deadline);
+
+    let donor = Address::generate(&env);
+    token_admin_client.mint(&donor, &100_000_000);
+    client.donate(&donor, &100_000_000);
+
+    env.ledger().with_mut(|li| {
+        li.timestamp = deadline + 1;
+    });
+
+    client.refund(&donor);
+}
+
+#[test]
+#[should_panic(expected = "No donation to refund")]
+fn test_double_refund_fails() {
+    let (env, contract_id, creator, token_id, _) = setup_env();
+    let client = CrowdfundContractClient::new(&env, &contract_id);
+    let token_admin_client = token::StellarAssetClient::new(&env, &token_id);
+
+    let goal: i128 = 100_000_000;
+    let deadline: u64 = env.ledger().timestamp() + 1000;
+    client.create_campaign(&creator, &token_id, &goal, &deadline);
+
+    let donor = Address::generate(&env);
+    token_admin_client.mint(&donor, &40_000_000);
+    client.donate(&donor, &40_000_000);
+
+    env.ledger().with_mut(|li| {
+        li.timestamp = deadline + 1;
+    });
+
+    client.refund(&donor);
+    client.refund(&donor);
+}
