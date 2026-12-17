@@ -6,7 +6,7 @@ import { useStellar } from '../context/StellarContext';
 import { CopilotChat } from './CopilotChat';
 
 export function GlobalCopilotDock() {
-  const { isOpen, toggleChat, closeChat, messages, clearChat, requestLaunchWithDraft } = useCopilot();
+  const { isOpen, toggleChat, closeChat, messages, clearChat, requestLaunchWithDraft, workspaceView } = useCopilot();
   const { pubKey, connectWallet } = useStellar();
   const navigate = useNavigate();
   const location = useLocation();
@@ -15,6 +15,7 @@ export function GlobalCopilotDock() {
   const isDashboard = location.pathname === '/dashboard';
   const hasDraft = messages.some((m) => !!m.draft);
 
+  // Applying a draft opens/updates the Launch Builder while leaving the floating chat OPEN.
   const handleApplyDraft = async (draft: CopilotDraft) => {
     requestLaunchWithDraft(draft);
     if (!pubKey) {
@@ -23,25 +24,19 @@ export function GlobalCopilotDock() {
     }
     if (!isDashboard) {
       navigate('/dashboard');
-      closeChat();
-    } else {
-      closeChat();
     }
   };
 
-  // On desktop /dashboard, the persistent right-side Copilot panel is already pinned open side-by-side.
-  const visibilityClass = isDashboard ? 'lg:hidden' : '';
-
   return (
-    <div className={visibilityClass}>
+    <>
       {!isOpen && (
         <button
           type="button"
           onClick={toggleChat}
           aria-label="Open AI Copilot Chat"
-          className="fixed bottom-5 right-5 z-[70] flex items-center gap-2.5 pl-4 pr-5 py-3 rounded-full bg-[#241c24] hover:bg-[#2f242f] border border-accent/60 hover:border-accent text-foreground shadow-[0_14px_40px_-8px_rgba(0,0,0,0.75)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5"
+          className="animate-pill-in fixed bottom-5 right-5 z-[70] flex items-center gap-2.5 pl-3.5 pr-4 py-2.5 rounded-full bg-[#221c27]/95 hover:bg-[#2c2433] border border-accent/55 hover:border-accent text-foreground shadow-[0_16px_44px_-8px_rgba(0,0,0,0.75)] backdrop-blur-xl transition-colors group"
         >
-          <span className="w-7 h-7 rounded-full bg-accent text-accent-foreground flex items-center justify-center shadow-sm">
+          <span className="w-7 h-7 rounded-full bg-accent text-accent-foreground flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
             <Sparkles size={14} />
           </span>
           <span className="text-sm font-semibold tracking-tight">
@@ -54,13 +49,13 @@ export function GlobalCopilotDock() {
       {isOpen && (
         <aside
           aria-label="Always-available AI Copilot"
-          className={`fixed bottom-4 right-4 z-[80] flex flex-col rounded-2xl bg-[#1d1921] border border-white/20 shadow-[0_24px_80px_-16px_rgba(0,0,0,0.85)] overflow-hidden transition-all duration-300 ${
+          className={`animate-copilot-in fixed bottom-5 right-5 z-[80] flex flex-col rounded-2xl bg-[#1a1620]/95 border border-white/20 shadow-[0_28px_90px_-16px_rgba(0,0,0,0.9)] backdrop-blur-2xl overflow-hidden transition-[width,height] duration-300 ease-out ${
             expanded
-              ? 'w-[min(560px,calc(100vw-32px))] h-[min(700px,calc(100vh-32px))]'
-              : 'w-[min(410px,calc(100vw-24px))] h-[min(580px,calc(100vh-32px))]'
+              ? 'w-[min(540px,calc(100vw-32px))] h-[min(680px,calc(100vh-40px))]'
+              : 'w-[min(400px,calc(100vw-24px))] h-[min(560px,calc(100vh-40px))]'
           }`}
         >
-          <div className="flex items-center justify-between px-4 py-3 border-b border-white/15 bg-[#251f29]">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#231d2b]/90">
             <div className="flex items-center gap-2.5">
               <span className="w-7 h-7 rounded-lg bg-accent/20 border border-accent/45 text-accent flex items-center justify-center">
                 <Sparkles size={14} />
@@ -69,7 +64,7 @@ export function GlobalCopilotDock() {
                 <div className="text-sm font-bold tracking-tight text-foreground leading-none">
                   Accord <span className="font-serif italic text-accent font-normal">Copilot</span>
                 </div>
-                <div className="text-[11px] text-muted-foreground mt-0.5">Always-on campaign planner</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">Floating AI campaign planner</div>
               </div>
             </div>
 
@@ -111,11 +106,17 @@ export function GlobalCopilotDock() {
               compact
               hideHeader
               onApply={handleApplyDraft}
-              applyLabel={pubKey ? 'Open in Launch Builder' : 'Connect wallet to launch'}
+              applyLabel={
+                !pubKey
+                  ? 'Connect wallet to launch'
+                  : isDashboard && workspaceView === 'launch'
+                  ? 'Apply to Form'
+                  : 'Open in Launch Builder'
+              }
             />
           </div>
         </aside>
       )}
-    </div>
+    </>
   );
 }

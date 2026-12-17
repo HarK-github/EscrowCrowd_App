@@ -377,15 +377,15 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
   };
 
   return (
-    <div className="rounded-2xl bg-[#1d1921] border border-white/15 shadow-xl overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-white/10 bg-[#251f29]">
+    <section className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
         <div>
-          <h2 className="text-xl font-bold tracking-tight flex items-center gap-2 text-foreground">
-            <Rocket size={18} className="text-accent" /> Launch Milestone{' '}
+          <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground">
+            <Rocket size={20} className="text-accent" /> Launch Milestone{' '}
             <span className="font-serif italic font-normal text-accent">Campaign</span>
           </h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Draft with Accord Copilot on the right, click <strong className="text-foreground">Use this plan</strong>, review, and sign.
+          <p className="text-xs text-muted-foreground mt-1">
+            Need help structuring milestones? Use the floating <strong className="text-foreground">AI Copilot</strong> button in the bottom-right anytime.
           </p>
         </div>
         {onCancel && (
@@ -393,14 +393,14 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
             type="button"
             onClick={onCancel}
             disabled={isSubmitting}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-foreground transition-colors"
           >
             <ArrowLeft size={13} /> Back to Campaign
           </button>
         )}
       </div>
 
-      <div className="p-6">
+      <div className="rounded-2xl bg-[#1b1720]/90 border border-white/15 p-6 shadow-xl">
         {successContractId ? (
           <div className="flex flex-col items-center justify-center text-center py-8 max-w-md mx-auto">
             <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mb-4 text-emerald-300">
@@ -639,11 +639,11 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                 </button>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="divide-y divide-white/10 border-t border-white/10">
                 {milestones.map((m, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 rounded-xl bg-[#151218] border border-white/15 space-y-2.5"
+                    className="py-3.5 space-y-2.5"
                   >
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-mono text-accent font-semibold">#{idx + 1}</span>
@@ -652,7 +652,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                         value={m.title}
                         onChange={(e) => updateMilestone(idx, 'title', e.target.value)}
                         placeholder="Milestone title"
-                        className="flex-1 bg-[#1f1b24] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-foreground"
+                        className="flex-1 bg-[#141117] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-foreground"
                       />
                       <input
                         type="number"
@@ -660,7 +660,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                         max="100"
                         value={m.percent}
                         onChange={(e) => updateMilestone(idx, 'percent', e.target.value)}
-                        className="w-16 bg-[#1f1b24] border border-white/15 rounded-lg px-2 py-1.5 text-xs text-foreground font-mono"
+                        className="w-16 bg-[#141117] border border-white/15 rounded-lg px-2 py-1.5 text-xs text-foreground font-mono"
                         title="Share %"
                       />
                       <span className="text-xs text-muted-foreground">%</span>
@@ -680,7 +680,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                         value={m.checklistText}
                         onChange={(e) => updateMilestone(idx, 'checklistText', e.target.value)}
                         placeholder="Checklist (comma-separated, e.g. invoice, photo)"
-                        className="bg-[#1f1b24] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-foreground"
+                        className="bg-[#141117] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-foreground"
                       />
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span>Due +</span>
@@ -691,7 +691,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                           onChange={(e) =>
                             updateMilestone(idx, 'dueOffsetMinutes', e.target.value)
                           }
-                          className="w-20 bg-[#1f1b24] border border-white/15 rounded-lg px-2 py-1 text-xs text-foreground font-mono"
+                          className="w-20 bg-[#141117] border border-white/15 rounded-lg px-2 py-1 text-xs text-foreground font-mono"
                         />
                         <span>mins after previous</span>
                       </div>
@@ -729,7 +729,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
           </form>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 

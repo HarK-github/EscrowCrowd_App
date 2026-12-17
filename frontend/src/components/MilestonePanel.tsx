@@ -201,14 +201,14 @@ export function MilestonePanel({
   };
 
   return (
-    <div className="rounded-2xl bg-[#1d1921] p-5 sm:p-6 border border-white/15 space-y-5 shadow-lg">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+    <section className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-white/10 pb-4">
         <div>
           <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.14em]">
             Milestones &amp; Escrow Verification
           </h2>
           {metadata?.title && (
-            <p className="text-base font-bold text-foreground mt-1">{metadata.title}</p>
+            <p className="text-lg font-bold text-foreground mt-1">{metadata.title}</p>
           )}
           <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-3">
             <span>Phase: <strong className="text-foreground">{PHASE_LABELS[phase] ?? campaign.status}</strong></span>
@@ -277,7 +277,7 @@ export function MilestonePanel({
 
       {/* Public IPFS privacy warning */}
       {isCreator && phase === 1 && (
-        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2">
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs flex items-center gap-2">
           <AlertTriangle size={16} className="shrink-0 text-amber-400" />
           <span>Files are public on IPFS forever. Blur personal details first.</span>
         </div>
@@ -289,8 +289,8 @@ export function MilestonePanel({
         </div>
       )}
 
-      {/* Milestone Timeline */}
-      <div className="space-y-4">
+      {/* Milestone Timeline (editorial hairline dividers instead of nested cards) */}
+      <div className="divide-y divide-white/10">
         {milestones.map((ms) => {
           const metaMs = metadata?.milestones?.[ms.idx];
           const checklist = metaMs?.checklist || ['evidence'];
@@ -315,11 +315,11 @@ export function MilestonePanel({
           return (
             <div
               key={ms.idx}
-              className="p-4 sm:p-5 rounded-xl bg-[#151218] border border-white/15 hover:border-white/25 transition-colors space-y-3"
+              className="py-5 first:pt-1 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-sm font-semibold text-white">
+                  <div className="text-sm sm:text-base font-semibold text-foreground">
                     #{ms.idx + 1} {metaMs?.title || `Milestone ${ms.idx + 1}`} (
                     {(ms.amountBps / 100).toFixed(0)}%)
                   </div>
@@ -330,7 +330,7 @@ export function MilestonePanel({
                   </div>
                 </div>
 
-                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-white/10 text-white border border-white/15">
+                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-white/[0.07] text-foreground border border-white/15">
                   {MS_STATUS_LABELS[ms.status] || 'Unknown'}
                 </span>
               </div>
@@ -370,7 +370,7 @@ export function MilestonePanel({
 
               {/* Creator Evidence Uploader + Checklist */}
               {canCreatorSubmit && (
-                <div className="pt-2 border-t border-white/10 space-y-2.5">
+                <div className="pt-2 space-y-2.5">
                   <div className="text-xs font-semibold text-neutral-300">
                     Evidence Checklist ({filesForMs.length}/{checklist.length})
                   </div>
@@ -380,7 +380,7 @@ export function MilestonePanel({
                     return (
                       <div
                         key={item}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-white/5 border border-white/10 text-xs"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-2 px-3 rounded-lg bg-white/[0.04] border border-white/10 text-xs"
                       >
                         <div className="flex items-center gap-2">
                           <CheckCircle2
@@ -431,7 +431,7 @@ export function MilestonePanel({
 
               {/* Backer Veto & Permissionless Release */}
               {(canVeto || canRelease) && (
-                <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                <div className="flex flex-wrap gap-2 pt-2">
                   {canVeto && (
                     <button
                       type="button"
@@ -466,6 +466,6 @@ export function MilestonePanel({
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

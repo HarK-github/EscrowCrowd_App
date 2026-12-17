@@ -23,8 +23,8 @@ export function Navbar() {
 
   return (
     <>
-      <nav className="sticky top-0 z-40 border-b border-white/15 bg-[#19151e]/90 backdrop-blur-xl px-4 sm:px-8 py-3.5">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <nav className="sticky top-0 z-40 border-b border-white/10 bg-[#141118]/85 backdrop-blur-xl px-4 sm:px-8 py-3.5">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 sm:gap-5 flex-wrap">
             <Link to="/" className="flex items-center gap-2 shrink-0">
               <span className="text-xl font-black tracking-[-0.055em] text-foreground">
@@ -137,9 +137,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={toggleChat}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-accent/15 hover:bg-accent/25 border border-accent/45 text-accent transition-colors ${
-                isDashboard ? 'lg:hidden' : ''
-              }`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-accent/15 hover:bg-accent/25 border border-accent/45 text-accent transition-colors"
               title="Open AI Copilot Chat"
             >
               <Sparkles size={13} />

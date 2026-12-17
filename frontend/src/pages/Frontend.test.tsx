@@ -339,7 +339,7 @@ describe('Frontend Tests', () => {
     expect(screen.getByLabelText(/Message the copilot/i)).toBeInTheDocument();
   });
 
-  test('Dashboard keeps Copilot chat open side-by-side in Launch Builder mode', () => {
+  test('Dashboard keeps floating Copilot chat open when switching to Launch Builder', () => {
     (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
       pubKey: 'GCREATOR',
       balance: '100',
@@ -364,18 +364,20 @@ describe('Frontend Tests', () => {
       <CopilotProvider>
         <MemoryRouter initialEntries={['/dashboard']}>
           <DashboardPage />
+          <GlobalCopilotDock />
         </MemoryRouter>
       </CopilotProvider>
     );
 
-    const sideAside = screen.getByRole('complementary', { name: /Persistent AI Copilot workspace/i });
-    expect(sideAside).toBeInTheDocument();
+    const openBtn = screen.getByRole('button', { name: /Open AI Copilot Chat/i });
+    fireEvent.click(openBtn);
+    expect(screen.getByRole('region', { name: /Campaign copilot/i })).toBeInTheDocument();
 
-    const launchBtn = screen.getByRole('button', { name: /^Launch$/i });
+    const launchBtn = screen.getByRole('button', { name: /Launch Campaign/i });
     fireEvent.click(launchBtn);
 
     expect(screen.getByText(/Launch Milestone/i)).toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: /Persistent AI Copilot workspace/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Campaign copilot/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/Message the copilot/i)).toBeInTheDocument();
   });
 });

@@ -1,38 +1,37 @@
 @import "tailwindcss";
 
-/* Accord palette: near-black page, warm ink, champagne-gold accent, Inter + Playfair italic. */
+/* Accord palette: elevated obsidian-slate surfaces, bright warm ivory ink, champagne-gold accent. */
 @theme {
-  --color-background: #050505;
-  --color-foreground: #ffe0e0;
-  --color-muted-foreground: rgba(255, 224, 224, 0.6);
-  --color-card: #111111;
-  --color-border: rgba(255, 255, 255, 0.1);
-  --color-hero-subtitle: rgba(255, 224, 224, 0.85);
-  --color-accent: #e8b04b;
-  --color-accent-foreground: #050505;
+  --color-background: #121015;
+  --color-foreground: #faf5f0;
+  --color-muted-foreground: #c7bdc4;
+  --color-card: #1d1921;
+  --color-border: rgba(255, 255, 255, 0.14);
+  --color-hero-subtitle: rgba(250, 245, 240, 0.9);
+  --color-accent: #f2b94b;
+  --color-accent-foreground: #121015;
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-serif: 'Playfair Display', Georgia, serif;
 }
 
 @layer base {
-  body {
+  html, body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     margin: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   h1, h2, h3 { letter-spacing: -0.03em; }
 }
 
-/* Kept as the shared surface class, now flat (no blur, no glass rim) to match the Accord look. */
 .liquid-glass {
-  background: rgba(255, 255, 255, 0.03);
+  background: #1a1620;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   position: relative;
   overflow: hidden;
 }
-
 
 @keyframes loading-bar {
   0% { transform: translateX(-100%); }
@@ -40,4 +39,36 @@
 }
 .animate-loading-bar {
   animation: loading-bar 1.5s infinite ease-in-out;
+}
+
+@keyframes copilot-open {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pill-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-copilot-in {
+  transform-origin: bottom right;
+  animation: copilot-open 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-pill-in {
+  transform-origin: bottom right;
+  animation: pill-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
