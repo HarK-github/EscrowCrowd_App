@@ -1,104 +1,306 @@
 import express from 'express';
-import { createServer } from 'http';
+import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
 import { Server } from 'socket.io';
 import cors from 'cors';
-import { rpc, Horizon, scValToNative } from '@stellar/stellar-sdk';
+import {
+  rpc,
+  Horizon,
+  Contract,
+  Account,
+  Keypair,
+  Networks,
+  TransactionBuilder,
+  nativeToScVal,
+  scValToNative,
+} from '@stellar/stellar-sdk';
 import 'dotenv/config';
-import { enqueueSponsorTx } from './queue.js';
+import { enqueueSponsorTx, enqueueVerifyJob } from './queue.js';
 import { startWorker } from './worker.js';
-import { getSponsorKeypair, sponsorAvailable, setSponsorAvailable, checkRateLimit } from './sponsor.js';
+import {
+  getSponsorKeypair,
+  sponsorAvailable,
+  setSponsorAvailable,
+  checkRateLimit,
+} from './sponsor.js';
+import {
+  incrWithExpiry,
+  getCursor,
+  setCursor,
+  addDonor,
+  getDonors,
+  hasFileHash,
+  markFileHash,
+  addKnownContract,
+  getKnownContracts,
+  getPendingVerifyJobs,
+  ackPendingVerifyJob,
+} from './store.js';
+import {
+  detectMimeFromBytes,
+  sha256Hex,
+  validateManifestBody,
+  addBufferToIpfs,
+  fetchBufferFromIpfs,
+  MAX_UPLOAD_BYTES,
+  MAX_MANIFEST_BYTES,
+} from './ipfs.js';
 
-const app = express();
-// Trust the first proxy hop so req.ip is the real client IP, not the proxy IP.
-// Required for proxy-aware rate limiting (Vercel, Railway, etc.).
-app.set('trust proxy', 1);
-app.use(cors());
-app.use(express.json());
+const RPC_URL = process.env.RPC_URL || 'https://soroban-testnet.stellar.org';
+const HORIZON_URL = process.env.HORIZON_URL || 'https://horizon-testnet.stellar.org';
+const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET;
+const FACTORY_CONTRACT_ID = process.env.FACTORY_CONTRACT_ID || '';
 
+const rpcServer = new rpc.Server(RPC_URL);
+const horizonServer = new Horizon.Server(HORIZON_URL);
+
+function extractContractIdString(rawId) {
+  if (typeof rawId === 'string') return rawId;
+  if (rawId && typeof rawId.contractId === 'function') return rawId.contractId();
+  if (rawId && typeof rawId.address === 'function') return rawId.address().toString();
+  return String(rawId);
+}
+
+/**
+ * Creates the Express app (parameterizable dependencies for unit testing).
+ */
+export function createApp(deps = {}) {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(cors());
+
+  const ipfsAdd = deps.addBufferToIpfs ?? addBufferToIpfs;
+  const ipfsFetch = deps.fetchBufferFromIpfs ?? fetchBufferFromIpfs;
+  const rateIncr = deps.incrWithExpiry ?? incrWithExpiry;
+  const uploadLimitPerMin = deps.uploadLimitPerMin ?? Number(process.env.UPLOAD_MAX_PER_MIN || 30);
+
+  // ─── IPFS Upload Endpoints (ARCHITECTURE §4 & §7) ─────────────────────────
+  app.post(
+    '/api/upload',
+    (req, _res, next) => {
+      if (!req.headers['content-type']) {
+        req.headers['content-type'] = 'application/octet-stream';
+      }
+      next();
+    },
+    express.raw({ limit: MAX_UPLOAD_BYTES, type: '*/*' }),
+    async (req, res) => {
+      try {
+        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+        const count = await rateIncr(`upload:${ip}`, 60);
+        if (count > uploadLimitPerMin) {
+          return res.status(429).json({ error: 'Upload rate limit exceeded. Try again shortly.' });
+        }
+
+        const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        if (buf.length === 0) {
+          return res.status(400).json({ error: 'Empty upload body.' });
+        }
+
+        const mime = detectMimeFromBytes(buf);
+        if (!mime) {
+          return res.status(400).json({
+            error: 'Unsupported file type. Only PDF, PNG, and JPEG files are allowed.',
+          });
+        }
+
+        const sha256 = sha256Hex(buf);
+        const filename = String(req.header('x-filename') || 'evidence').slice(0, 128);
+        const { cid } = await ipfsAdd(buf, filename);
+
+        return res.json({ cid, sha256, mime });
+      } catch (err) {
+        return res.status(502).json({ error: err.message || 'IPFS upload failed' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/upload/manifest',
+    express.json({ limit: MAX_MANIFEST_BYTES }),
+    async (req, res) => {
+      try {
+        const check = validateManifestBody(req.body);
+        if (!check.valid) {
+          return res.status(400).json({ error: check.error });
+        }
+
+        const payload = Buffer.from(JSON.stringify(req.body), 'utf8');
+        const filename = check.kind === 'metadata' ? 'metadata.json' : 'manifest.json';
+        const { cid } = await ipfsAdd(payload, filename);
+        return res.json({ cid });
+      } catch (err) {
+        return res.status(502).json({ error: err.message || 'IPFS manifest upload failed' });
+      }
+    }
+  );
+
+  // Proxy IPFS reads so browser requests never hit Kubo's 403 / CORS restriction
+  app.get('/api/ipfs/:cid', async (req, res) => {
+    const cid = String(req.params.cid || '');
+    if (!/^[a-zA-Z0-9_-]{4,100}$/.test(cid)) {
+      return res.status(400).json({ error: 'Invalid CID format.' });
+    }
+    try {
+      const { buffer, contentType } = await ipfsFetch(cid);
+      const sniffed = detectMimeFromBytes(buffer);
+      res.setHeader('Content-Type', sniffed || contentType || 'application/octet-stream');
+      return res.send(buffer);
+    } catch (err) {
+      return res.status(404).json({ error: err.message || 'CID not found on IPFS' });
+    }
+  });
+
+  // JSON parser for remaining API routes
+  app.use(express.json());
+
+  // Payload-too-large error handler (e.g. > 10 MB upload or > 50 KB manifest)
+  app.use((err, _req, res, next) => {
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      return res.status(413).json({ error: 'Payload exceeds allowed size limit.' });
+    }
+    if (err?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Invalid JSON body.' });
+    }
+    return next(err);
+  });
+
+  // ─── Health & Discovery ───────────────────────────────────────────────────
+  app.get('/health', (_req, res) => {
+    res.json({
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      sponsorAvailable,
+    });
+  });
+
+  app.get('/api/campaigns', async (_req, res) => {
+    const known = await getKnownContracts();
+    res.json({ factoryId: process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID, campaigns: known });
+  });
+
+  app.get('/api/campaigns/:id/donors', async (req, res) => {
+    const donors = await getDonors(req.params.id);
+    res.json({ campaignId: req.params.id, donors });
+  });
+
+  // Internal bridge for agent/verifier & file-hash duplicate checks when Redis is unset
+  app.get('/api/verify-jobs', (_req, res) => {
+    res.json({ jobs: getPendingVerifyJobs() });
+  });
+
+  app.post('/api/verify-jobs/:id/ack', (req, res) => {
+    const ok = ackPendingVerifyJob(req.params.id);
+    res.json({ acknowledged: ok });
+  });
+
+  app.get('/api/file-hashes/:sha256', async (req, res) => {
+    const exists = await hasFileHash(req.params.sha256);
+    res.json({ exists });
+  });
+
+  app.post('/api/file-hashes', async (req, res) => {
+    const { sha256, campaignId } = req.body ?? {};
+    if (!sha256 || !campaignId) {
+      return res.status(400).json({ error: 'Missing sha256 or campaignId' });
+    }
+    await markFileHash(sha256, campaignId);
+    return res.json({ ok: true });
+  });
+
+  // ─── Gasless Sponsorship Endpoints ────────────────────────────────────────
+  app.get('/api/sponsor-status', async (_req, res) => {
+    try {
+      const sponsorKp = getSponsorKeypair();
+      const acct = await horizonServer.loadAccount(sponsorKp.publicKey());
+      const xlm = parseFloat(
+        acct.balances.find((b) => b.asset_type === 'native')?.balance ?? '0'
+      );
+      setSponsorAvailable(xlm >= 5);
+      return res.json({ available: xlm >= 5, balance: xlm });
+    } catch {
+      setSponsorAvailable(false);
+      return res.json({ available: false, balance: 0 });
+    }
+  });
+
+  app.post('/api/sponsor-tx', async (req, res) => {
+    if (!sponsorAvailable) {
+      return res.status(503).json({
+        error: 'Gas sponsorship is temporarily unavailable. Please submit normally.',
+        fallback: true,
+      });
+    }
+
+    const { innerTxXdr, userAddress } = req.body ?? {};
+    if (!innerTxXdr || !userAddress) {
+      return res.status(400).json({ error: 'Missing required fields: innerTxXdr, userAddress' });
+    }
+
+    try {
+      checkRateLimit(req, userAddress);
+      const result = await enqueueSponsorTx({ innerTxXdr, userAddress });
+      return res.json(result);
+    } catch (err) {
+      const status = err.status === 429 ? 429 : 400;
+      console.warn(`[Sponsor] Request rejected or failed: ${err.message}`);
+      return res.status(status).json({
+        error: err.message,
+        fallback: status === 429,
+      });
+    }
+  });
+
+  return app;
+}
+
+const app = createApp();
 const server = createServer(app);
 const io = new Server(server, {
   cors: {
     origin: '*',
-    methods: ['GET', 'POST']
-  }
+    methods: ['GET', 'POST'],
+  },
 });
 
-const RPC_URL = process.env.RPC_URL || 'https://soroban-testnet.stellar.org';
-const HORIZON_URL = process.env.HORIZON_URL || 'https://horizon-testnet.stellar.org';
-const rpcServer = new rpc.Server(RPC_URL);
-const horizonServer = new Horizon.Server(HORIZON_URL);
+const activeCampaigns = new Set();
 
-// ─── Health Check ─────────────────────────────────────────────────────────────
-app.get('/health', (_req, res) => {
-  res.json({
-    status: 'healthy',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-    sponsorAvailable,
-  });
-});
-
-// ─── Gasless Sponsorship Endpoints ───────────────────────────────────────────
-/**
- * GET /api/sponsor-status
- * Returns whether the sponsor is currently available and its XLM balance.
- */
-app.get('/api/sponsor-status', async (_req, res) => {
+async function syncFactoryCampaigns() {
+  const factoryId = process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
+  if (!factoryId) return;
   try {
-    const sponsorKp = getSponsorKeypair();
-    const acct = await horizonServer.loadAccount(sponsorKp.publicKey());
-    const xlm = parseFloat(
-      acct.balances.find((b) => b.asset_type === 'native')?.balance ?? '0'
-    );
-    setSponsorAvailable(xlm >= 5);
-    return res.json({ available: xlm >= 5, balance: xlm });
-  } catch {
-    setSponsorAvailable(false);
-    return res.json({ available: false, balance: 0 });
-  }
-});
+    const contract = new Contract(factoryId);
+    const dummy = new Account(Keypair.random().publicKey(), '0');
+    const tx = new TransactionBuilder(dummy, {
+      fee: '100',
+      networkPassphrase: NETWORK_PASSPHRASE,
+    })
+      .addOperation(
+        contract.call(
+          'get_all_campaigns',
+          nativeToScVal(0, { type: 'u32' }),
+          nativeToScVal(100, { type: 'u32' })
+        )
+      )
+      .setTimeout(30)
+      .build();
 
-/**
- * POST /api/sponsor-tx
- * Accepts a signed inner Soroban transaction XDR, validates it,
- * queues it for serialized execution (protecting RPC limits), and returns the confirmed txHash.
- *
- * Body: { innerTxXdr: string, userAddress: string }
- * Returns: { success: true, txHash: string }
- */
-app.post('/api/sponsor-tx', async (req, res) => {
-  if (!sponsorAvailable) {
-    return res.status(503).json({
-      error: 'Gas sponsorship is temporarily unavailable. Please donate normally.',
-      fallback: true,
-    });
-  }
-
-  const { innerTxXdr, userAddress } = req.body ?? {};
-  if (!innerTxXdr || !userAddress) {
-    return res.status(400).json({ error: 'Missing required fields: innerTxXdr, userAddress' });
-  }
-
-  try {
-    // 1. Rate-limit check (IP + wallet address)
-    checkRateLimit(req, userAddress);
-
-    // 2. Process through the serialized queue
-    const result = await enqueueSponsorTx({ innerTxXdr, userAddress });
-    return res.json(result);
-
+    const sim = await rpcServer.simulateTransaction(tx);
+    if (rpc.Api.isSimulationSuccess(sim) && sim.result?.retval) {
+      const addresses = scValToNative(sim.result.retval);
+      if (Array.isArray(addresses)) {
+        for (const addr of addresses) {
+          activeCampaigns.add(addr);
+          await addKnownContract(addr);
+        }
+      }
+    }
   } catch (err) {
-    const status = err.status === 429 ? 429 : 400;
-    console.warn(`[Sponsor] Request rejected or failed: ${err.message}`);
-    return res.status(status).json({
-      error: err.message,
-      fallback: status === 429,
-    });
+    console.warn('[Indexer] Failed to sync factory campaigns:', err.message);
   }
-});
+}
 
-// ─── Sponsor Balance Monitor ──────────────────────────────────────────────────
-// Checks every 5 minutes. Suspends sponsorship when balance drops below 5 XLM.
 async function checkSponsorBalance() {
   try {
     const sponsorKp = getSponsorKeypair();
@@ -118,21 +320,13 @@ async function checkSponsorBalance() {
   }
 }
 
-// Run once on startup, then every 5 minutes
-checkSponsorBalance();
-setInterval(checkSponsorBalance, 5 * 60 * 1000);
-
-// ─── Real-time Campaign WebSockets & Polling Loop ─────────────────────────────
-const activeCampaigns = new Set();
-let lastCheckedLedger = 0;
-
 io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
 
-  // Crowdfunding campaign subscription
-  socket.on('subscribe_campaign', (contractId) => {
+  socket.on('subscribe_campaign', async (contractId) => {
     socket.join(contractId);
     activeCampaigns.add(contractId);
+    await addKnownContract(contractId);
     console.log(`Socket ${socket.id} subscribed to ${contractId}`);
   });
 
@@ -141,89 +335,170 @@ io.on('connection', (socket) => {
   });
 });
 
-// Polling loop for on-chain donation events
-setInterval(async () => {
-  if (activeCampaigns.size === 0) return;
+async function handleContractEvent(e) {
+  const topic0 = scValToNative(e.topic[0]);
+  const contractId = extractContractIdString(e.contractId);
+  const factoryId = process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
+
+  // Factory registration event
+  if (factoryId && contractId === factoryId && topic0 === 'reg') {
+    const deployedId = scValToNative(e.topic[1]).toString();
+    activeCampaigns.add(deployedId);
+    await addKnownContract(deployedId);
+    console.log(`[Indexer] Registered new factory campaign: ${deployedId}`);
+    return;
+  }
+
+  const base = {
+    campaignId: contractId,
+    ledger: e.ledger,
+    txHash: e.txHash,
+    timestamp: e.ledgerClosedAt,
+  };
+
+  if (topic0 === 'donate') {
+    const donor = scValToNative(e.topic[1]).toString();
+    const amountStroops = scValToNative(e.value);
+    const amount = (Number(amountStroops) / 10_000_000).toString();
+    await addDonor(contractId, donor);
+    const evt = { ...base, donor, amount };
+    io.to(contractId).emit('new_donation', evt);
+    io.emit('new_donation', evt);
+    return;
+  }
+
+  if (topic0 === 'final') {
+    const phase = Number(scValToNative(e.value));
+    const evt = { ...base, phase };
+    io.to(contractId).emit('campaign_finalized', evt);
+    io.emit('campaign_finalized', evt);
+    return;
+  }
+
+  if (topic0 === 'ms_sub') {
+    const idx = Number(scValToNative(e.topic[1]));
+    const round = Number(scValToNative(e.topic[2]));
+    const evidenceCid = String(scValToNative(e.value));
+    const evt = { ...base, idx, round, evidenceCid };
+    io.to(contractId).emit('milestone_submitted', evt);
+    io.emit('milestone_submitted', evt);
+    await enqueueVerifyJob({ campaignId: contractId, idx, round, evidenceCid });
+    return;
+  }
+
+  if (topic0 === 'ms_att') {
+    const idx = Number(scValToNative(e.topic[1]));
+    const round = Number(scValToNative(e.topic[2]));
+    const [approve, reportCid] = scValToNative(e.value);
+    const evt = { ...base, idx, round, approve: Boolean(approve), reportCid: String(reportCid) };
+    io.to(contractId).emit('verdict_posted', evt);
+    io.emit('verdict_posted', evt);
+    return;
+  }
+
+  if (topic0 === 'ms_exp') {
+    const idx = Number(scValToNative(e.topic[1]));
+    const round = Number(scValToNative(e.topic[2]));
+    const evt = { ...base, idx, round };
+    io.to(contractId).emit('review_expired', evt);
+    io.emit('review_expired', evt);
+    return;
+  }
+
+  if (topic0 === 'ms_veto') {
+    const idx = Number(scValToNative(e.topic[1]));
+    const round = Number(scValToNative(e.topic[2]));
+    const [donor, vetoWeight] = scValToNative(e.value);
+    const evt = { ...base, idx, round, donor: donor.toString(), vetoWeight: String(vetoWeight) };
+    io.to(contractId).emit('vetoed', evt);
+    io.emit('vetoed', evt);
+    return;
+  }
+
+  if (topic0 === 'ms_rel') {
+    const idx = Number(scValToNative(e.topic[1]));
+    const payout = String(scValToNative(e.value));
+    const evt = { ...base, idx, payout };
+    io.to(contractId).emit('released', evt);
+    io.emit('released', evt);
+    return;
+  }
+
+  if (topic0 === 'cancel') {
+    const idx = Number(scValToNative(e.topic[1]));
+    const evt = { ...base, idx };
+    io.to(contractId).emit('cancelled', evt);
+    io.emit('cancelled', evt);
+    return;
+  }
+
+  if (topic0 === 'refund') {
+    const donor = scValToNative(e.topic[1]).toString();
+    const amount = String(scValToNative(e.value));
+    const evt = { ...base, donor, amount };
+    io.to(contractId).emit('refunded', evt);
+    io.emit('refunded', evt);
+  }
+}
+
+async function pollEventsOnce() {
+  const factoryId = process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
+  const targets = new Set(activeCampaigns);
+  if (factoryId) targets.add(factoryId);
+  if (targets.size === 0) return;
 
   try {
     const latestLedger = await rpcServer.getLatestLedger();
-    if (!latestLedger || !latestLedger.sequence) return;
-    
+    if (!latestLedger?.sequence) return;
+
     const currentSeq = latestLedger.sequence;
+    let lastCheckedLedger = await getCursor();
     if (lastCheckedLedger === 0) {
-      lastCheckedLedger = currentSeq - 10;
+      lastCheckedLedger = Math.max(1, currentSeq - 10);
     }
 
     if (currentSeq > lastCheckedLedger) {
-      const contractIds = Array.from(activeCampaigns);
-      
-      const chunks = [];
+      const contractIds = Array.from(targets);
       for (let i = 0; i < contractIds.length; i += 5) {
-        chunks.push(contractIds.slice(i, i + 5));
-      }
-
-      for (const chunk of chunks) {
+        const chunk = contractIds.slice(i, i + 5);
         const eventsRes = await rpcServer.getEvents({
           startLedger: lastCheckedLedger + 1,
-          filters: [
-            {
-              type: 'contract',
-              contractIds: chunk,
-            },
-          ],
+          filters: [{ type: 'contract', contractIds: chunk }],
           limit: 100,
         });
 
-        if (eventsRes && eventsRes.events) {
-          eventsRes.events
-            .filter((e) => e.type === 'contract' && e.inSuccessfulContractCall)
-            .forEach((e) => {
+        if (eventsRes?.events) {
+          for (const e of eventsRes.events) {
+            if (e.type === 'contract' && e.inSuccessfulContractCall) {
               try {
-                const topic0 = scValToNative(e.topic[0]);
-                if (topic0 === 'donate') {
-                  const donor = scValToNative(e.topic[1]);
-                  const amountStroops = scValToNative(e.value);
-                  const amount = (Number(amountStroops) / 10000000).toString();
-                  
-                  const rawId = e.contractId;
-                  const campaignId = typeof rawId === 'string'
-                    ? rawId
-                    : (rawId && typeof rawId.contractId === 'function')
-                    ? rawId.contractId()
-                    : (rawId && typeof rawId.address === 'function')
-                    ? rawId.address().toString()
-                    : String(rawId);
-                  
-                  const donationEvent = {
-                    campaignId,
-                    donor: donor.toString(),
-                    amount,
-                    ledger: e.ledger,
-                    txHash: e.txHash,
-                    timestamp: e.ledgerClosedAt,
-                  };
-
-                  console.log('Emitting new_donation:', donationEvent);
-                  io.to(campaignId).emit('new_donation', donationEvent);
-                  io.emit('new_donation', donationEvent);
-                }
+                await handleContractEvent(e);
               } catch (err) {
-                console.error('Error parsing event', err);
+                console.error('[Indexer] Error parsing event:', err.message);
               }
-            });
+            }
+          }
         }
       }
-      lastCheckedLedger = currentSeq;
+      await setCursor(currentSeq);
     }
   } catch (error) {
-    console.error('Error polling RPC:', error.message);
+    console.error('[Indexer] Error polling RPC:', error.message);
   }
-}, 5000);
+}
 
-const PORT = process.env.PORT || 3001;
-server.listen(PORT, () => {
-  console.log(`Backend server running on port ${PORT}`);
-  startWorker();
-});
+const isEntrypoint =
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
-export { app, server };
+if (isEntrypoint) {
+  const PORT = process.env.PORT || 3001;
+  server.listen(PORT, async () => {
+    console.log(`Backend server running on port ${PORT}`);
+    startWorker();
+    await checkSponsorBalance();
+    await syncFactoryCampaigns();
+    setInterval(checkSponsorBalance, 5 * 60 * 1000);
+    setInterval(pollEventsOnce, 5000);
+  });
+}
+
+export { app, server, io, handleContractEvent, pollEventsOnce, syncFactoryCampaigns };
