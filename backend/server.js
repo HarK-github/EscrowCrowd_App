@@ -116,6 +116,7 @@ export function createApp(deps = {}) {
 
         return res.json({ cid, sha256, mime });
       } catch (err) {
+        console.error('[IPFS] Upload error:', err?.cause || err.message);
         return res.status(502).json({ error: err.message || 'IPFS upload failed' });
       }
     }
@@ -136,6 +137,7 @@ export function createApp(deps = {}) {
         const { cid } = await ipfsAdd(payload, filename);
         return res.json({ cid });
       } catch (err) {
+        console.error('[IPFS] Manifest upload error:', err?.cause || err.message);
         return res.status(502).json({ error: err.message || 'IPFS manifest upload failed' });
       }
     }
