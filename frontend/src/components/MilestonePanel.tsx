@@ -30,6 +30,8 @@ interface MilestonePanelProps {
   campaign: CampaignState;
   useSponsor: boolean;
   onRefresh: () => Promise<void>;
+  /** Changes when a milestone event arrives over the socket, so the panel re-reads milestones. */
+  refreshKey?: number;
 }
 
 interface UploadedFileEntry {
@@ -46,6 +48,7 @@ export function MilestonePanel({
   campaign,
   useSponsor,
   onRefresh,
+  refreshKey = 0,
 }: MilestonePanelProps) {
   const { toast } = useToast();
   const {
@@ -97,7 +100,7 @@ export function MilestonePanel({
       active = false;
       clearInterval(timer);
     };
-  }, [contractId, campaign.milestoneCount, campaign.metaCid, pubKey]);
+  }, [contractId, campaign.milestoneCount, campaign.metaCid, pubKey, refreshKey]);
 
   const phase = campaign.phase ?? 0;
   const isCreator = pubKey === campaign.creator;

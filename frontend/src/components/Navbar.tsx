@@ -22,7 +22,7 @@ export function Navbar() {
     <nav className="px-4 sm:px-8 md:px-12 lg:px-28 py-4 flex flex-col md:flex-row items-center justify-between gap-4 md:gap-0 z-50 relative border-b border-white/5 bg-background">
       <div className="flex items-center justify-between w-full md:w-auto gap-4 sm:gap-6">
         <Link to="/" className="flex items-center gap-3">
-          <span className="text-xl font-bold tracking-tight">EscrowCrowd</span>
+          <span className="text-xl font-black tracking-[-0.055em]">Accord<span className="font-serif italic font-normal tracking-normal text-accent">.</span></span>
         </Link>
 
         <div className="flex items-center gap-2 sm:gap-4 flex-wrap md:flex-nowrap">
@@ -48,7 +48,7 @@ export function Navbar() {
               </button>
               
               {isDropdownOpen && (
-                <div className="absolute top-full mt-2 w-56 bg-[#0c1015] border border-white/10 rounded-xl shadow-xl overflow-hidden py-1 z-50">
+                <div className="absolute top-full mt-2 w-56 bg-card border border-white/10 rounded-xl shadow-xl overflow-hidden py-1 z-50">
                   <div className="px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Select Campaign</div>
                   
                   <button 
@@ -75,13 +75,13 @@ export function Navbar() {
                   
                   <button 
                     onClick={() => { setIsCampaignModalOpen(true); setIsDropdownOpen(false); }}
-                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-white/5 transition-colors flex items-center gap-2 text-emerald-400"
+                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-white/5 transition-colors flex items-center gap-2 text-accent"
                   >
                     <PlusCircle size={16} /> Launch New...
                   </button>
                   <button 
                     onClick={() => { setIsBrowseModalOpen(true); setIsDropdownOpen(false); }}
-                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-white/5 transition-colors flex items-center gap-2 text-blue-400"
+                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-white/5 transition-colors flex items-center gap-2 text-foreground"
                   >
                     <Compass size={16} /> Browse All Campaigns...
                   </button>

@@ -45,6 +45,8 @@ interface StellarContextType {
   fetchBalance: (publicKey: string) => Promise<void>;
   fetchCampaignState: () => Promise<void>;
   addDonationEvent: (event: DonationEvent) => void;
+  /** Bumped on every milestone socket event; a milestone's status can change without the campaign state changing. */
+  milestoneVersion: number;
 }
 
 export const StellarContext = createContext<StellarContextType | undefined>(undefined);
@@ -53,6 +55,7 @@ export function StellarProvider({ children }: { children: ReactNode }) {
   const [pubKey, setPubKey] = useState(() => localStorage.getItem('stellarPubKey') || '');
   const { toast } = useToast();
   const [isConnecting, setIsConnecting] = useState(false);
+  const [milestoneVersion, setMilestoneVersion] = useState(0);
   const [balance, setBalance] = useState<string | null>(null);
   const [appError, setAppError] = useState('');
   
@@ -135,6 +138,7 @@ export function StellarProvider({ children }: { children: ReactNode }) {
     const refreshOnMilestoneEvent = (evt: { campaignId?: string }) => {
       const targetId = activeContractId || evt?.campaignId;
       if (targetId && (!evt?.campaignId || evt.campaignId === targetId)) {
+        setMilestoneVersion((v) => v + 1);
         fetchCampaignStateData(targetId).then((state) => {
           if (state) setCampaign(state);
         });
@@ -362,7 +366,7 @@ export function StellarProvider({ children }: { children: ReactNode }) {
     <StellarContext.Provider value={{
       pubKey, balance, isConnecting, appError, campaign, recentDonations, 
       activeContractId, globalCampaigns, setActiveContractId, fetchGlobalCampaigns,
-      connectWallet, disconnectWallet, fetchBalance, fetchCampaignState, addDonationEvent
+      connectWallet, disconnectWallet, fetchBalance, fetchCampaignState, addDonationEvent, milestoneVersion
     }}>
       {children}
     </StellarContext.Provider>

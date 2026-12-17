@@ -1,0 +1,307 @@
+/* Accord landing — Industrial Luxury × Web3 Minimal */
+
+:root {
+  --bg: #050505;
+  --accent: #e8b04b; /* champagne gold */
+  --ink: #ffe0e0;
+  --ink-90: rgba(255, 224, 224, 0.9);
+  --ink-60: rgba(255, 224, 224, 0.6);
+  --line: rgba(255, 255, 255, 0.05);
+  --line-10: rgba(255, 255, 255, 0.1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --serif: 'Playfair Display', Georgia, serif;
+  --sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink-90);
+  font-family: var(--sans);
+  font-weight: 300;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+a { color: inherit; text-decoration: none; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+h1, h2, h3 { margin: 0; font-family: var(--sans); font-weight: 900; letter-spacing: -0.055em; color: var(--ink); }
+
+/* Italic accent words: the editorial signature */
+h1 em, h2 em, h3 em, .nav__logo em, .footer__mark em {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
+.container { width: min(1200px, 100% - 48px); margin-inline: auto; }
+
+/* ─── Global grain ─────────────────────────────────────────────── */
+.grain {
+  position: fixed;
+  inset: -50%;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ─── Dot grid ─────────────────────────────────────────────────── */
+.dots {
+  background-image: radial-gradient(circle, rgba(232, 176, 75, 0.05) 1px, transparent 1.5px);
+  background-size: 60px 60px;
+}
+
+/* ─── Buttons ──────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 26px;
+  border-radius: 9999px;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform 0.6s var(--ease), background-color 0.6s var(--ease), color 0.6s var(--ease);
+}
+.btn:hover { transform: translateY(-2px); }
+.btn--primary { background: var(--accent); color: var(--bg); }
+.btn--primary:hover { background: #f0c065; }
+.btn--ghost { background: rgba(255, 255, 255, 0.08); color: var(--ink); }
+.btn--ghost:hover { background: rgba(255, 255, 255, 0.14); }
+
+/* ─── Navigation ───────────────────────────────────────────────── */
+.nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  padding: 32px 0;
+  transition: padding 0.6s var(--ease), background-color 0.6s var(--ease),
+    box-shadow 0.6s var(--ease);
+}
+.nav.is-scrolled {
+  padding: 16px 0;
+  background: rgba(5, 5, 5, 0.96);
+}
+.nav__inner {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 24px;
+}
+.nav__logo { font-size: 22px; font-weight: 900; letter-spacing: -0.055em; color: var(--ink); }
+.nav__links { display: flex; gap: 40px; }
+.nav__links a {
+  font-size: 15px;
+  font-weight: 400;
+  font-variant: all-small-caps;
+  letter-spacing: 0.12em;
+  color: var(--ink-60);
+  transition: color 0.5s var(--ease);
+}
+.nav__links a:hover { color: var(--ink); }
+.nav__cta { justify-self: end; padding: 10px 22px; }
+
+/* ─── Hero ─────────────────────────────────────────────────────── */
+.hero {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 160px 0 120px;
+  overflow: hidden;
+  text-align: center;
+}
+/* Deep red-orange wash over the whole hero: one warm family, mottled by a few soft
+   lighter and darker patches, sinking to black at the bottom. */
+.hero__atmo {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 45% 40% at 22% 12%, rgba(150, 28, 14, 0.55) 0%, rgba(150, 28, 14, 0) 100%),
+    radial-gradient(ellipse 40% 35% at 70% 8%, rgba(120, 22, 12, 0.5) 0%, rgba(120, 22, 12, 0) 100%),
+    radial-gradient(ellipse 35% 30% at 88% 38%, rgba(30, 4, 3, 0.55) 0%, rgba(30, 4, 3, 0) 100%),
+    radial-gradient(ellipse 40% 30% at 8% 48%, rgba(35, 5, 4, 0.5) 0%, rgba(35, 5, 4, 0) 100%),
+    radial-gradient(ellipse 50% 35% at 50% 30%, rgba(170, 40, 18, 0.35) 0%, rgba(170, 40, 18, 0) 100%),
+    linear-gradient(
+      to bottom,
+      #4a0c09 0%,
+      #420a08 25%,
+      #330806 45%,
+      #200504 62%,
+      #0e0505 80%,
+      #050505 100%
+    );
+}
+.hero__dots {
+  position: absolute;
+  inset: 0;
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+}
+
+/* ASCII hands, sized and placed as in the reference: 37% of the width (max 480px),
+   tucked 8% past the edge, vertically around 46% of the hero. The wrapper takes the
+   scroll motion, the canvas floats on its own. */
+.hand {
+  --hand-w: min(480px, 37vw);
+  position: absolute;
+  z-index: 1;
+  top: 46%;
+  width: var(--hand-w);
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+.hand--left { left: calc(var(--hand-w) * -0.08); }
+.hand--right { right: calc(var(--hand-w) * -0.08); top: calc(46% + 18px); }
+.hand__art { display: block; width: 100%; height: auto; translate: 0 -46%; }
+.hand__art--left { animation: float-left 12s var(--ease) infinite; }
+.hand__art--right { animation: float-right 14s var(--ease) infinite; }
+
+@keyframes float-left {
+  0%, 100% { transform: translateY(-20px) rotate(-2deg); }
+  50% { transform: translateY(20px) rotate(2deg); }
+}
+@keyframes float-right {
+  0%, 100% { transform: translateY(20px) rotate(2deg); }
+  50% { transform: translateY(-20px) rotate(-2deg); }
+}
+
+.hero__content { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; will-change: transform, opacity; }
+.hero__title {
+  font-size: clamp(38px, 5.4vw, 64px);
+  line-height: 1;
+  max-width: 900px;
+}
+.hero__sub { margin: 24px 0 0; max-width: 480px; font-size: 16px; opacity: 0.85; }
+.hero__ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
+
+/* ─── Section transition ───────────────────────────────────────── */
+/* No dividers: a tall transparent-to-black fade above the mission section lets the
+   hero's glow (and the sinking headline) dissolve into the page. Later sections share
+   the same black, so they need nothing. */
+.mission::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -180px;
+  height: 180px;
+  background: linear-gradient(to bottom, rgba(5, 5, 5, 0) 0%, rgba(5, 5, 5, 0.6) 60%, var(--bg) 100%);
+  pointer-events: none;
+}
+
+/* ─── Mission ──────────────────────────────────────────────────── */
+/* Opaque and above the hero, so the headline slides under it on scroll. */
+.mission {
+  position: relative;
+  z-index: 3;
+  padding: 128px 0;
+  text-align: center;
+  background-color: var(--bg);
+}
+.mission__title { font-size: clamp(30px, 3.8vw, 48px); line-height: 1.05; max-width: 980px; margin-inline: auto; }
+.mission__body { max-width: 640px; margin: 32px auto 96px; font-size: 17px; color: var(--ink-60); }
+
+.logos {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.logo {
+  display: grid;
+  place-items: center;
+  height: 112px;
+  color: var(--ink);
+  font-size: 26px;
+  filter: grayscale(1);
+  opacity: 0.55;
+  transition: opacity 0.6s var(--ease), filter 0.6s var(--ease), transform 0.6s var(--ease);
+}
+.logo:hover { opacity: 1; filter: grayscale(0); transform: translateY(-2px); }
+.logo--stellar { font-weight: 500; letter-spacing: 0.08em; }
+.logo--soroban { font-family: var(--serif); }
+.logo--soroban em { color: var(--accent); }
+.logo--ipfs { font-weight: 500; letter-spacing: 0.24em; color: #65c2cb; }
+.logo--gemini { font-weight: 300; color: #8ab4f8; }
+
+/* ─── Features ─────────────────────────────────────────────────── */
+.features { position: relative; z-index: 3; background-color: var(--bg); padding: 112px 0 144px; }
+.features__head {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: end;
+  gap: 48px;
+  margin-bottom: 72px;
+}
+.features__title { font-size: clamp(30px, 3.8vw, 48px); line-height: 1; }
+.features__lede { margin: 0; max-width: 34ch; font-size: 16px; color: var(--ink-60); }
+
+.rows { border-top: 1px solid var(--line-10); }
+.row { padding: 32px 0; border-bottom: 1px solid var(--line-10); }
+.row h3 { font-size: clamp(22px, 2.2vw, 28px); font-weight: 800; letter-spacing: -0.045em; }
+.row p { margin: 8px 0 0; max-width: 46ch; font-size: 15px; color: var(--ink-60); }
+
+/* ─── Footer ───────────────────────────────────────────────────── */
+.footer { position: relative; z-index: 3; background-color: var(--bg); padding: 0 0 64px; overflow-x: clip; }
+.footer__mark {
+  font-size: 10vw;
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(255, 224, 224, 0.18);
+  padding: 48px 0 32px;
+  user-select: none;
+}
+.footer__mark em { -webkit-text-stroke: 0; color: var(--accent); }
+.footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px 48px;
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+.footer__links a { color: var(--ink-60); transition: color 0.5s var(--ease); }
+.footer__links a:hover { color: var(--accent); }
+
+/* ─── Reveal ───────────────────────────────────────────────────── */
+.js .reveal {
+  opacity: 0;
+  transform: translateY(32px);
+  transition: opacity 1.1s var(--ease) var(--d, 0ms), transform 1.1s var(--ease) var(--d, 0ms);
+}
+.js .reveal.is-in { opacity: 1; transform: none; }
+
+/* ─── Responsive ───────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  .nav__inner { grid-template-columns: 1fr auto; }
+  .nav__links { display: none; } /* shortcut: no mobile menu; add one if the page grows past three links */
+  .logos { grid-template-columns: repeat(2, 1fr); }
+  .features__head { grid-template-columns: 1fr; gap: 20px; }
+  .row { padding: 24px 0; }
+  .hand { --hand-w: 58vw; }
+  .hand--left { left: calc(var(--hand-w) * -0.24); }
+  .hand--right { right: calc(var(--hand-w) * -0.24); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .js .reveal { opacity: 1; transform: none; }
+}

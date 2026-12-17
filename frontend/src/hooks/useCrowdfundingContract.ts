@@ -268,29 +268,6 @@ export const fetchCampaignMetadataJson = async (
   }
 };
 
-export const fetchContractBalance = async (contractId: string): Promise<number> => {
-  try {
-    const tokenContract = new Contract(TESTNET_NATIVE_SAC);
-    const tx = new TransactionBuilder(dummyAccount(), {
-      fee: '100',
-      networkPassphrase: NETWORK_PASSPHRASE,
-    })
-      .addOperation(tokenContract.call('balance', nativeToScVal(contractId, { type: 'address' })))
-      .setTimeout(30)
-      .build();
-
-    const response = await rpcServer.simulateTransaction(tx);
-    if (rpc.Api.isSimulationSuccess(response)) {
-      const balanceStroops = scValToNative(response.result!.retval);
-      return Number(balanceStroops) / 10_000_000;
-    }
-    return 0;
-  } catch (e) {
-    console.error('Failed to fetch contract balance:', e);
-    return 0;
-  }
-};
-
 export const fetchRecentEventsData = async (
   contractId: string,
   startLedger: number
@@ -536,14 +513,6 @@ export const useCrowdfundingContract = (activeContractId: string) => {
     [activeContractId, runOp]
   );
 
-  const withdraw = useCallback(
-    async (pubKey: string, onStatusChange?: (msg: string) => void) => {
-      const contract = new Contract(activeContractId);
-      const op = contract.call('withdraw', nativeToScVal(pubKey, { type: 'address' }));
-      return runOp(pubKey, op, false, onStatusChange);
-    },
-    [activeContractId, runOp]
-  );
 
   return {
     donate,
@@ -553,10 +522,8 @@ export const useCrowdfundingContract = (activeContractId: string) => {
     vetoMilestone,
     releaseMilestone,
     claimRefund,
-    withdraw,
     isSubmitting,
     fetchCampaignState: fetchCampaignStateData,
-    fetchContractBalance,
     fetchRecentEvents: fetchRecentEventsData,
   };
 };

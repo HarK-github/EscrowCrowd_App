@@ -427,13 +427,13 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
                       disabled={isSubmitting}
                       className="w-1/2 bg-black/20 border border-white/10 rounded-lg px-2 py-2.5 text-sm text-white"
                     >
-                      <option value="minutes" className="bg-[#0c1015]">
+                      <option value="minutes" className="bg-card">
                         Mins
                       </option>
-                      <option value="hours" className="bg-[#0c1015]">
+                      <option value="hours" className="bg-card">
                         Hours
                       </option>
-                      <option value="days" className="bg-[#0c1015]">
+                      <option value="days" className="bg-card">
                         Days
                       </option>
                     </select>

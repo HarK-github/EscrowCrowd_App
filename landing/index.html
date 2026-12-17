@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Accord — Fund the work, not the promise</title>
+  <meta name="description" content="Milestone escrow on Stellar. Backer funds stay locked on-chain until the evidence is verified and backers have had their window to veto." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;800;900&family=Playfair+Display:ital,wght@1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Reveal animations only hide content once JS is known to run. -->
+  <script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="nav" id="nav">
+    <div class="nav__inner container">
+      <a href="#top" class="nav__logo">Accord<em>.</em></a>
+      <nav class="nav__links" aria-label="Primary">
+        <a href="#mission">Mission</a>
+        <a href="#how">How it works</a>
+        <a href="https://github.com/HarK-github/EscrowCrowd_App" target="_blank" rel="noopener">Source</a>
+      </nav>
+      <a href="https://escrow-crowd.vercel.app" class="btn btn--primary nav__cta">Launch app</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero" id="hero">
+      <div class="hero__atmo" aria-hidden="true"></div>
+      <div class="hero__dots dots" aria-hidden="true"></div>
+
+      <!-- ASCII hands: backer and creator reaching toward each other -->
+      <div class="hand hand--left" aria-hidden="true"><canvas class="hand__art hand__art--left"></canvas></div>
+      <div class="hand hand--right" aria-hidden="true"><canvas class="hand__art hand__art--right"></canvas></div>
+
+      <div class="hero__content container" id="heroContent">
+        <h1 class="hero__title reveal">
+          Fund the work,<br /><em>not the promise.</em>
+        </h1>
+        <p class="hero__sub reveal" style="--d: 120ms">
+          Backer funds stay locked on-chain and are released milestone by milestone, only once the
+          work is verified.
+        </p>
+        <div class="hero__ctas reveal" style="--d: 220ms">
+          <a href="https://escrow-crowd.vercel.app" class="btn btn--primary">Start a campaign</a>
+          <a href="https://escrow-crowd.vercel.app" class="btn btn--ghost">Open dashboard</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="mission dots" id="mission">
+      <div class="container">
+        <h2 class="mission__title reveal">
+          Trust that lives <em>on-chain</em>,<br />not in a pitch deck.
+        </h2>
+        <p class="mission__body reveal" style="--d: 100ms">
+          Every pledge sits in a contract no one can bend, including us. If a campaign fails,
+          donors claim their refund directly.
+        </p>
+        <ul class="logos reveal" style="--d: 160ms" aria-label="Built on">
+          <li class="logo logo--stellar">Stellar</li>
+          <li class="logo logo--soroban"><em>Soroban</em></li>
+          <li class="logo logo--ipfs">IPFS</li>
+          <li class="logo logo--gemini">Gemini</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="features" id="how">
+      <div class="container">
+        <div class="features__head">
+          <h2 class="features__title reveal">Two rules,<br /><em>enforced</em> by code.</h2>
+          <p class="features__lede reveal" style="--d: 100ms">Money only moves when the work is proven. Agents only act within limits the contract sets.</p>
+        </div>
+        <ol class="rows">
+          <li class="row reveal">
+            <div>
+              <h3>Paid per milestone</h3>
+              <p>Each release needs verified evidence and a closed veto window.</p>
+            </div>
+          </li>
+          <li class="row reveal" style="--d: 80ms">
+            <div>
+              <h3>Backers hold the veto</h3>
+              <p>Block a release with a vote weighted by your stake.</p>
+            </div>
+          </li>
+          <li class="row reveal" style="--d: 160ms">
+            <div>
+              <h3>Refunds on demand</h3>
+              <p>If a campaign fails, donors reclaim their share directly.</p>
+            </div>
+          </li>
+          <li class="row reveal" style="--d: 240ms">
+            <div>
+              <h3>Agents on a leash</h3>
+              <p>AI verifies and donates within caps the chain enforces.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer__mark" aria-hidden="true">Accord<em>.</em></div>
+    <div class="container">
+      <ul class="footer__links">
+        <li><a href="https://github.com/HarK-github/EscrowCrowd_App" target="_blank" rel="noopener">GitHub</a></li>
+        <li><a href="https://github.com/HarK-github/EscrowCrowd_App/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a></li>
+        <li><a href="https://github.com/HarK-github/EscrowCrowd_App/blob/main/docs/THREAT_MODEL.md" target="_blank" rel="noopener">Threat model</a></li>
+        <li><a href="https://escrow-crowd.vercel.app">Launch app</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script src="hands.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

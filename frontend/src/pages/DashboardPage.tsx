@@ -3,19 +3,17 @@ import { Wallet, Send, ExternalLink, Activity, Trophy, Clock, Target, CheckCircl
 import { useNavigate } from 'react-router-dom';
 import { useStellar } from '../context/StellarContext';
 import { useCrowdfundingContract, TxStatus } from '../hooks/useCrowdfundingContract';
-import noLoopAnim from '../assets/noloopanim.mp4';
 import { useToast } from '../components/Toast';
 import { ContractInfoPanel } from '../components/ContractInfoPanel';
 import { Navbar } from '../components/Navbar';
 import { MilestonePanel } from '../components/MilestonePanel';
 
 export function DashboardPage() {
-  const { pubKey, balance, campaign, recentDonations, fetchBalance, fetchCampaignState, addDonationEvent, appError, activeContractId } = useStellar();
+  const { pubKey, balance, campaign, recentDonations, fetchBalance, fetchCampaignState, addDonationEvent, appError, activeContractId, milestoneVersion } = useStellar();
   const { toast } = useToast();
-  const { donate, donateGasless, withdraw, isSubmitting, fetchContractBalance } = useCrowdfundingContract(activeContractId);
+  const { donate, donateGasless, isSubmitting } = useCrowdfundingContract(activeContractId);
   const navigate = useNavigate();
 
-  const [isWithdrawing, setIsWithdrawing] = useState(false);
 
   // Gasless sponsorship state
   const [isGaslessMode, setIsGaslessMode] = useState(false);
@@ -26,19 +24,6 @@ export function DashboardPage() {
   const [txMessage, setTxMessage] = useState('');
   const [txHash, setTxHash] = useState('');
   
-  // Track if this campaign has been emptied (on-chain balance is 0)
-  const [isWithdrawnOnChain, setIsWithdrawnOnChain] = useState(false);
-
-  // Fetch true on-chain balance to reliably determine if it's emptied
-  useEffect(() => {
-    async function checkBalance() {
-      if (campaign && campaign.status === 'completed') {
-        const bal = await fetchContractBalance(activeContractId);
-        setIsWithdrawnOnChain(bal === 0);
-      }
-    }
-    checkBalance();
-  }, [activeContractId, campaign, fetchContractBalance]);
 
   // Check whether the gas sponsor is currently available
   useEffect(() => {
@@ -96,12 +81,6 @@ export function DashboardPage() {
     if (!isGaslessMode) {
       if (balance === "Not Funded" || parseFloat(balance || "0") < parsedAmount) {
         return "Insufficient XLM balance for this transaction.";
-      }
-    }
-    if (campaign && campaign.status === 'active') {
-      const remaining = campaign.goal - campaign.totalRaised;
-      if (parsedAmount > remaining) {
-        return `Amount exceeds goal. Only ${remaining.toFixed(2)} XLM remaining.`;
       }
     }
     return null;
@@ -173,7 +152,7 @@ export function DashboardPage() {
       setAmount('');
       toast(
         isGaslessMode
-          ? 'Donation successful! (Gas sponsored by EscrowCrowd)'
+          ? 'Donation successful! (Gas sponsored by Accord)'
           : 'Donation successful!',
         'success'
       );
@@ -186,35 +165,6 @@ export function DashboardPage() {
     }
   };
 
-  const handleWithdraw = async () => {
-    if (isPending || isWithdrawing) return;
-    setIsWithdrawing(true);
-    setTxStatus('preparing');
-    setTxMessage('Preparing withdrawal...');
-    
-    try {
-      const hash = await withdraw(pubKey, (msg) => {
-        setTxMessage(msg);
-        if (msg.includes('sign')) setTxStatus('signing');
-        else if (msg.includes('Submitting')) setTxStatus('confirming');
-      });
-      
-      setTxStatus('success');
-      setTxMessage('Withdrawal successful!');
-      setTxHash(hash);
-      fetchBalance(pubKey);
-      setIsWithdrawnOnChain(true);
-      toast("Withdrawal successful!", "success");
-      fetchCampaignState();
-    } catch (err: any) {
-      console.error(err);
-      setTxStatus('error');
-      setTxMessage(err?.message || 'Withdrawal failed');
-      toast(err?.message || "Withdrawal failed", "error");
-    } finally {
-      setIsWithdrawing(false);
-    }
-  };
 
   return (
     <div className="font-sans antialiased text-foreground bg-background min-h-screen flex flex-col relative overflow-hidden">
@@ -227,10 +177,16 @@ export function DashboardPage() {
       
       {/* Background Effects */}
       <div className="fixed inset-0 z-0 pointer-events-none">
-        <div className="absolute inset-0 z-0" style={{ background: 'radial-gradient(125% 125% at 50% 10%, #000 40%, rgba(0,88,67,0.2) 100%)' }} />
-        <div className="absolute right-0 w-full md:w-1/2 h-screen">
-          <video autoPlay muted playsInline className="w-full h-full object-cover opacity-15 mix-blend-screen" src={noLoopAnim} />
-        </div>
+        {/* Accord red-orange wash, fading to black: the same light as the landing hero, softer. */}
+        <div
+          className="absolute inset-x-0 top-0 h-[70vh] z-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 45% 60% at 20% 0%, rgba(150, 28, 14, 0.45) 0%, rgba(150, 28, 14, 0) 100%), ' +
+              'radial-gradient(ellipse 50% 55% at 75% 0%, rgba(170, 40, 18, 0.3) 0%, rgba(170, 40, 18, 0) 100%), ' +
+              'linear-gradient(to bottom, #2a0806 0%, #160504 45%, #050505 100%)',
+          }}
+        />
       </div>
 
       <div className="z-40 relative flex-1 flex flex-col w-full">
@@ -295,25 +251,6 @@ export function DashboardPage() {
                           </span>
                         </div>
                         
-                        {/* Withdraw Button for Creator */}
-                        {pubKey === campaign.creator && campaign.status === 'completed' && !isWithdrawnOnChain && (
-                          <button
-                            onClick={handleWithdraw}
-                            disabled={isWithdrawing || txStatus === 'success'}
-                            className="w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-300 bg-accent text-accent-foreground hover:scale-105 hover:shadow-[0_0_15px_rgba(0,184,148,0.3)] disabled:opacity-50 disabled:hover:scale-100"
-                          >
-                            {isWithdrawing ? (
-                              <><Loader2 size={14} className="animate-spin" /> Withdrawing...</>
-                            ) : (
-                              'Withdraw Funds'
-                            )}
-                          </button>
-                        )}
-                        {pubKey === campaign.creator && isWithdrawnOnChain && (
-                          <div className="w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 bg-white/5 text-muted-foreground border border-white/10">
-                            <CheckCircle2 size={14} /> Campaign Emptied
-                          </div>
-                        )}
                       </div>
                     </>
                   ) : (
@@ -423,7 +360,7 @@ export function DashboardPage() {
                         ? 'bg-yellow-500/15 border-yellow-500/50 text-white shadow-[0_0_20px_rgba(234,179,8,0.2)]'
                         : 'bg-white/5 border-white/10 text-neutral-300 hover:border-yellow-500/40 hover:bg-yellow-500/5 hover:text-white'
                     }`}
-                    title={isGaslessMode ? 'Click to pay network fees yourself' : 'Let EscrowCrowd sponsor your Soroban gas fee'}
+                    title={isGaslessMode ? 'Click to pay network fees yourself' : 'Let Accord sponsor your Soroban gas fee'}
                   >
                     <div className="flex items-center gap-3">
                       <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
@@ -446,7 +383,7 @@ export function DashboardPage() {
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {isGaslessMode 
-                            ? 'EscrowCrowd pays your Stellar transaction fee' 
+                            ? 'Accord pays your Stellar transaction fee' 
                             : 'Click to donate without paying Stellar transaction fees'}
                         </p>
                       </div>
@@ -508,6 +445,7 @@ export function DashboardPage() {
                 campaign={campaign}
                 useSponsor={isGaslessMode && sponsorAvailable}
                 onRefresh={fetchCampaignState}
+                refreshKey={milestoneVersion}
               />
             )}
 
