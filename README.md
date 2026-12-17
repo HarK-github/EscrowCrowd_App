@@ -14,11 +14,16 @@
 ## Demo video: https://drive.google.com/file/d/1mgehQliBfAuGfMMY_2ceGnMjw4RyBaim/view?usp=sharing
 
 ## 🌟 Application Preview
- ![Landing Page](./frontend/src/assets/Stellar-dApp-front.png) 
 
-| Dashboard | Wallet Selection | Connecting Wallet | Transaction Popup | Transaction Complete |
-|---|---|---|---|---|
-| ![Dashboard](./frontend/public/screenshots/dashboard.png) | ![Wallet Selection](./frontend/public/screenshots/disconnected.png) | ![Connecting Wallet](./frontend/public/screenshots/connecting.png) | ![Transaction Popup](./frontend/public/screenshots/transaction_popup1.png) | ![Transaction Complete](./frontend/public/screenshots/transaction%20complete.png) |
+![Landing Page](./frontend/src/assets/Stellar-dApp-front.png)
+
+| Dashboard + Persistent AI Copilot | Side-by-Side Launch Builder & Docs | Always-On Copilot (Landing) |
+|---|---|---|
+| ![Dashboard](./frontend/public/screenshots/dashboard.png) | ![Launch & Copilot](./frontend/public/screenshots/launch-copilot.png) | ![Landing Copilot](./frontend/public/screenshots/landing-copilot.png) |
+
+| Wallet Selection | Connecting Wallet | Transaction Popup | Transaction Complete |
+|---|---|---|---|
+| ![Wallet Selection](./frontend/public/screenshots/disconnected.png) | ![Connecting Wallet](./frontend/public/screenshots/connecting.png) | ![Transaction Popup](./frontend/public/screenshots/transaction_popup1.png) | ![Transaction Complete](./frontend/public/screenshots/transaction%20complete.png) |
 
 ---
 
