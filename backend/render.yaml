@@ -2,7 +2,7 @@ services:
   - type: web
     name: escrow-backend
     env: node
-    buildCommand: npm ci
+    buildCommand: npm ci && npm --prefix ../agent ci --omit=dev
     startCommand: node server.js
     healthCheckPath: /health
     envVars:
@@ -28,4 +28,10 @@ services:
       - key: IPFS_GATEWAY_URL
         sync: false
       - key: INTERNAL_API_SECRET
+        sync: false
+      - key: VERIFIER_SECRET_KEY
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
         sync: false

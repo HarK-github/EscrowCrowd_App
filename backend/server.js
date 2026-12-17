@@ -61,6 +61,8 @@ function extractContractIdString(rawId) {
   return String(rawId);
 }
 
+let agentStarted = false;
+
 /**
  * Creates the Express app (parameterizable dependencies for unit testing).
  */
@@ -180,6 +182,7 @@ export function createApp(deps = {}) {
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
       sponsorAvailable,
+      agentEnabled: agentStarted,
     });
   });
 
@@ -540,6 +543,18 @@ if (isEntrypoint) {
     await syncFactoryCampaigns();
     setInterval(checkSponsorBalance, 5 * 60 * 1000);
     setInterval(pollEventsOnce, 5000);
+    if (process.env.DISABLE_AGENT !== 'true') {
+      if (!process.env.BACKEND_URL) {
+        process.env.BACKEND_URL = `http://127.0.0.1:${PORT}`;
+      }
+      try {
+        const { startAgentWorkers } = await import('../agent/index.js');
+        startAgentWorkers();
+        agentStarted = true;
+      } catch (err) {
+        console.warn('[Agent] Embedded agent workers failed to start:', err.message);
+      }
+    }
   });
 }
 
