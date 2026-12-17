@@ -1,4 +1,5 @@
 #![cfg(test)]
+extern crate std;
 
 use super::*;
 use soroban_sdk::{
@@ -139,4 +140,43 @@ fn test_factory_get_unknown_campaign_fails() {
 
     let unknown = Address::generate(&env);
     factory_client.get_campaign_metadata(&unknown);
+}
+
+#[test]
+fn test_registry_pages_across_many_campaigns() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|li| li.timestamp = 1_000);
+    let wasm_hash = env.deployer().upload_contract_wasm(crowdfund_client::WASM);
+    let factory_id = env.register(ProjectFactory, (&Address::generate(&env), &wasm_hash));
+    let client = ProjectFactoryClient::new(&env, &factory_id);
+    let milestones = vec![&env, MilestoneSpec { amount_bps: 10_000, due: 3_000 }];
+    let verifiers = vec![&env, Address::generate(&env)];
+
+    let mut ids = std::vec::Vec::new();
+    for i in 0..5 {
+        let creator = Address::generate(&env);
+        let id = client.create_campaign(
+            &creator,
+            &Address::generate(&env),
+            &1_000,
+            &2_000,
+            &milestones,
+            &verifiers,
+            &60,
+            &String::from_str(&env, "bafy-meta"),
+        );
+        assert_eq!(client.get_campaign_metadata(&id).creator, creator, "campaign {i}");
+        ids.push(id);
+    }
+
+    let page = |offset: u32, limit: u32| {
+        let v = client.get_all_campaigns(&offset, &limit);
+        (0..v.len()).map(|i| v.get(i).unwrap()).collect::<std::vec::Vec<_>>()
+    };
+    assert_eq!(page(0, 2), ids[0..2].to_vec());
+    assert_eq!(page(2, 2), ids[2..4].to_vec());
+    assert_eq!(page(4, 10), ids[4..5].to_vec());
+    assert!(page(5, 10).is_empty());
+    assert_eq!(page(1, u32::MAX), ids[1..5].to_vec()); // no overflow in offset + limit
 }

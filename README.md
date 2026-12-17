@@ -36,10 +36,11 @@
 
 ## 🏛️ Smart Contract Architecture
 
-The repository currently contains two Soroban smart contracts operating on Stellar Testnet:
+The repository contains three Soroban smart contracts:
 
 1. **CrowdfundContract (`CANOYAM53...7AYA`)**: The core escrow vault (`contracts/contracts/crowdfund`). It locks contributed XLM, tracks deadline timestamps and goal thresholds, manages donor contribution ledgers, and handles creator withdrawals or donor refunds when a campaign fails to meet its goal.
 2. **ProjectFactory (`contracts/contracts/factory`)**: An on-chain registry (`register_campaign`, `get_all_campaigns`, `get_campaign_metadata`) for discovering deployed campaigns.
+3. **policy_account (`contracts/contracts/policy_account`)**: A Soroban custom account for a backer. The owner key can do anything; an AI agent session key can only `donate`/`veto` on registered campaigns, within a per-transaction cap, a per-period cap and an expiry, all enforced on-chain in `__check_auth`. `revoke_agent` is the kill switch. See [docs/ARCHITECTURE.md §2.3](docs/ARCHITECTURE.md).
 
 > **Planned (`RewardBadge`):** Inter-contract `award_badge()` invocations via `env.try_invoke_contract()` are planned for a later milestone; `CrowdfundContract::donate()` currently only transfers tokens and updates escrow state.
 
@@ -50,6 +51,19 @@ flowchart TD
     B -->|"Holds XLM in trustless escrow"| B
     B -->|"Updates contribution state & emits donate event"| B
 ```
+
+---
+
+## 🤖 Agents
+
+| Agent | File | Keys it holds | What it does |
+|---|---|---|---|
+| Verifier | `agent/verifier.js` | verifier key (can only `attest`) | Checks evidence hashes and checklist coverage in code, asks an LLM for a structured verdict, approves only when every item is met with no fraud signals |
+| Keepers | `agent/keepers.js` | keeper key (no funds) | Calls `finalize`, `expire_review`, `release`, `cancel_overdue`, `refund` when they are due |
+| Creator copilot | `agent/copilot.js`, `agent/mcp.js` | none | Drafts milestones and returns an **unsigned** `create_campaign` XDR |
+| Backer agent (Phase 4) | `agent/backer.js` | `policy_account` session key | Donates to campaigns matching the backer's keywords within a budget; vetoes approved milestones whose verifier report shows red flags |
+
+Run the backer agent with `cd agent && npm run backer` after setting the `BACKER_*` variables (see `.env.example`). To create the account and register a session key on testnet, run `scripts/phase4-demo.sh`.
 
 ---
 
@@ -82,6 +96,19 @@ EscrowCrowd includes an integrated **Contract Transparency Panel** directly in t
 | **ProjectFactory Contract** | `CB7IL2VZYRPTFF5QPKIS6RP6FG7U2GX64JFRDTVUJGVJ5673NCD2KB6R` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CB7IL2VZYRPTFF5QPKIS6RP6FG7U2GX64JFRDTVUJGVJ5673NCD2KB6R) |
 | **Crowdfund WASM Hash** | `da8a0e8ef6c5b0c17bdcbbf7b3fa309d40741458bf32f962bd68397a8a0fdf4f` | — |
 | **Demo Campaign (via Factory)** | `CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD) |
+
+
+### Testnet deployment (Phase 4: policy account + backer agent)
+
+| Step | Result |
+|---|---|
+| `policy_account` (owner `backer3`, any factory campaign) | [`CCVXSJD6…KCB7`](https://stellar.expert/explorer/testnet/contract/CCVXSJD6PUMWSVDUDHQ4O5Y3K7PB4RVRQAS2V76MDNXL2XLSAUSJKCB7) |
+| Campaign | [`CAFUDY2H…VNFI`](https://stellar.expert/explorer/testnet/contract/CAFUDY2HQSJFJFVPWEYJIHC7ZFFNNAUDDONSEMPO5DTC3FDWVVAUVNFI) |
+| `add_agent` signed by the owner key (50 XLM/tx, 100 XLM/day) | [`4e5437dd6a…`](https://stellar.expert/explorer/testnet/tx/4e5437dd6ab7d8c60ef15ea62f2b283662c4fd40cd971bf411a677678929a89d) |
+| Agent session key donates 40 XLM ✅ | [`45952433ea…`](https://stellar.expert/explorer/testnet/tx/45952433ea1a05ddf7bef02f9d2c496f3c9e14002e6262bd68ee1f7b34a7cdfd) |
+| Agent tries 55 XLM ❌ | refused by `__check_auth` (`Error(Auth, InvalidAction)`), never submitted |
+| `revoke_agent` (kill switch) | [`83e560f498…`](https://stellar.expert/explorer/testnet/tx/83e560f498afa094ad0ae138d1f4983195a97b85a972ae32558af53ef5572b0d) |
+| Revoked key tries 10 XLM ❌ | refused by `__check_auth` |
 
 ---
 
@@ -245,6 +272,16 @@ npm run test
 cd backend
 npm test
 ```
+
+### Agent Tests (Node)
+```bash
+cd agent
+npm test
+```
+
+The threat model ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)) names a test for each threat; the Rust test functions and Node subtest titles use those names.
+
+> `cargo test` for `factory` and `policy_account` imports `target/wasm32v1-none/release/crowdfund.wasm`, so build the WASM first: `cargo build --target wasm32v1-none --release`.
 
 ### Linting & Production Build
 ```bash

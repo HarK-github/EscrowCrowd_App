@@ -8,7 +8,7 @@
 - Backers are trusted only in proportion to what they donated.
 - Evidence is **public by design**. Privacy isn't a goal of the MVP (see S4).
 
-Each threat below has a test. The test names are the ones to add in Phase 4.
+Each threat below has a test, named as in the table (Rust test functions, or the prefix of the Node subtest title). `whale_veto_cap` is the only one not written, because that defence was not adopted.
 
 ## 1. Money threats
 
@@ -43,10 +43,10 @@ Each threat below has a test. The test names are the ones to add in Phase 4.
 
 | # | Threat | Defence | Test |
 |---|---|---|---|
-| P1 | Backer agent tricked into donating too much | `per_tx_cap` + `period_cap` enforced in `__check_auth` **on-chain** | `over_cap_donation_rejected` |
-| P2 | Agent calls a function outside its policy | `allowed_fns`; nested `token.transfer` allowed only under an allowed `donate` with the same amount | `direct_transfer_rejected` |
+| P1 | Backer agent tricked into donating too much | `per_tx_cap` + `period_cap` enforced in `__check_auth` **on-chain** | `over_cap_donation_rejected`, `period_cap_enforced_then_resets` |
+| P2 | Agent calls a function outside its policy | `allowed_fns`; nested `token.transfer` allowed only under an allowed `donate` with the same amount | `direct_transfer_rejected`, `function_outside_policy_rejected`, `agent_cannot_manage_agents` |
 | P3 | Agent donates to a fake campaign | `allowed_contracts`, or factory-registered only | `unregistered_campaign_rejected` |
-| P4 | Leaked session key | `expires_at` + `revoke_agent` (kill switch) | `revoked_key_rejected` |
+| P4 | Leaked session key | `expires_at` + `revoke_agent` (kill switch) | `revoked_key_rejected`, `expired_key_rejected` |
 
 ## 4. Veto threats
 

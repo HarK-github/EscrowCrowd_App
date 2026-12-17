@@ -1,6 +1,6 @@
 #![no_std]
 use soroban_sdk::{
-    contract, contractimpl, contracttype, symbol_short, Address, BytesN, Env, IntoVal, Map, String,
+    contract, contractimpl, contracttype, symbol_short, Address, BytesN, Env, IntoVal, String,
     Symbol, Val, Vec,
 };
 
@@ -26,12 +26,17 @@ pub struct CampaignSummary {
 pub enum FactoryKey {
     Admin,
     WasmHash,
-    All,
-    Meta,
+    /// Number of campaigns (instance storage: small and fixed-size).
+    Count,
+    /// One persistent entry per campaign, so fees and entry size don't grow with the registry.
+    CampaignAt(u32),
+    Meta(Address),
 }
 
 const TTL_THRESHOLD: u32 = 100_000;
 const TTL_BUMP: u32 = 100_000;
+const ENTRY_TTL_THRESHOLD: u32 = 17_280; // ~1 day
+const ENTRY_TTL_BUMP: u32 = 518_400; // ~30 days
 const MAX_CID_LEN: u32 = 100;
 
 /// ProjectFactory — deploys, initializes, and registers CrowdfundContract instances in one call.
@@ -94,13 +99,8 @@ impl ProjectFactory {
             .get(&FactoryKey::WasmHash)
             .expect("WASM hash not set");
 
-        let mut all_campaigns: Vec<Address> = env
-            .storage()
-            .instance()
-            .get(&FactoryKey::All)
-            .unwrap_or(Vec::new(&env));
-
-        let nonce = all_campaigns.len() as u64;
+        let count: u32 = env.storage().instance().get(&FactoryKey::Count).unwrap_or(0);
+        let nonce = count as u64;
         let mut salt_bytes = [0u8; 32];
         salt_bytes[24..32].copy_from_slice(&nonce.to_be_bytes());
         let salt = BytesN::from_array(&env, &salt_bytes);
@@ -123,14 +123,11 @@ impl ProjectFactory {
         env.invoke_contract::<()>(&deployed, &Symbol::new(&env, "init"), args);
 
         let milestone_count = milestones.len();
-        all_campaigns.push_back(deployed.clone());
-        env.storage().instance().set(&FactoryKey::All, &all_campaigns);
-
-        let mut meta: Map<Address, CampaignSummary> = env
-            .storage()
-            .instance()
-            .get(&FactoryKey::Meta)
-            .unwrap_or(Map::new(&env));
+        env.storage().instance().set(&FactoryKey::Count, &(count + 1));
+        let persistent = env.storage().persistent();
+        let at_key = FactoryKey::CampaignAt(count);
+        persistent.set(&at_key, &deployed);
+        persistent.extend_ttl(&at_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_BUMP);
 
         let summary = CampaignSummary {
             creator: creator.clone(),
@@ -139,8 +136,9 @@ impl ProjectFactory {
             milestone_count,
             created_at: env.ledger().timestamp(),
         };
-        meta.set(deployed.clone(), summary);
-        env.storage().instance().set(&FactoryKey::Meta, &meta);
+        let meta_key = FactoryKey::Meta(deployed.clone());
+        persistent.set(&meta_key, &summary);
+        persistent.extend_ttl(&meta_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_BUMP);
 
         #[allow(deprecated)]
         env.events().publish(
@@ -157,34 +155,29 @@ impl ProjectFactory {
 
     /// Get a paginated list of all registered campaigns.
     pub fn get_all_campaigns(env: Env, offset: u32, limit: u32) -> Vec<Address> {
-        let all_campaigns: Vec<Address> = env
-            .storage()
-            .instance()
-            .get(&FactoryKey::All)
-            .unwrap_or(Vec::new(&env));
-        let len = all_campaigns.len();
-
+        let len: u32 = env.storage().instance().get(&FactoryKey::Count).unwrap_or(0);
         let mut result = Vec::new(&env);
         if offset >= len {
             return result;
         }
-
-        let end = core::cmp::min(offset + limit, len);
+        let end = core::cmp::min(offset.saturating_add(limit), len);
         for i in offset..end {
-            result.push_back(all_campaigns.get(i).unwrap());
+            result.push_back(env.storage().persistent().get(&FactoryKey::CampaignAt(i)).unwrap());
         }
-
         result
     }
 
     /// Get metadata for a specific campaign.
     pub fn get_campaign_metadata(env: Env, address: Address) -> CampaignSummary {
-        let meta: Map<Address, CampaignSummary> = env
+        let key = FactoryKey::Meta(address);
+        let summary: CampaignSummary = env
             .storage()
-            .instance()
-            .get(&FactoryKey::Meta)
+            .persistent()
+            .get(&key)
             .expect("Campaign not found in registry");
-        meta.get(address).expect("Campaign not found in registry")
+        // Real transactions (e.g. policy_account's __check_auth) keep live campaigns from archiving.
+        env.storage().persistent().extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_BUMP);
+        summary
     }
 
     /// Get the stored Crowdfund WASM hash.

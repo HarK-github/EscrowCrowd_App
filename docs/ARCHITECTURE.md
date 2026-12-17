@@ -140,7 +140,7 @@ Notes:
 - It stores `meta_cid` and `milestone_count` in `CampaignSummary`, so lists need no extra RPC calls.
 - `crowdfund.init` checks that the caller is the factory.
 
-### 2.3 `policy_account` (new, Phase 4)
+### 2.3 `policy_account` (Phase 4, `contracts/contracts/policy_account`)
 A Soroban custom account. `__check_auth` approves a payload when:
 - it's signed by the **owner key**, or
 - it's signed by an **agent session key** whose policy allows it:
@@ -155,9 +155,12 @@ A Soroban custom account. `__check_auth` approves a payload when:
     pub expires_at: u64,
 }
 ```
-- Spend per period is tracked inside `__check_auth`. For `donate`, the `amount` argument is checked against the caps. A nested `token.transfer` is allowed only under an allowed `donate`, with the same amount.
-- `add_agent(owner, key, policy)` and `revoke_agent(owner, key)`. Revocation is the **kill switch**.
-- Transactions signed by a session key are submitted through the fee sponsor like any other, so the agent needs no XLM.
+- Constructor: `(owner: BytesN<32>, factory: Option<Address>)`. The signature is `AccSignature { public_key: BytesN<32>, signature: BytesN<64> }` (ed25519 over the auth payload).
+- Spend per period is tracked inside `__check_auth`. For `donate`, `args[0]` must be this account and `amount` (`args[1]`) is checked against `per_tx_cap`, then added to the period total and checked against `period_cap`; the total resets once `period_secs` have passed. A nested `token.transfer` is allowed only as the transfer of a `donate` in the same authorisation: from this account, to that campaign, for the same amount.
+- `allowed_contracts: None` means "any campaign registered in the factory": `__check_auth` calls `factory.get_campaign_metadata(campaign)`, which fails for unknown campaigns.
+- `add_agent(key, policy)` and `revoke_agent(key)` require the account itself to authorise (`current_contract_address().require_auth()`), which only the owner key can do: an agent key can never call this contract. Revocation is the **kill switch**.
+- Agent keys cannot deploy contracts or call anything outside the policy; the owner key is unrestricted.
+- Transactions signed by a session key are submitted through the fee sponsor like any other, so the agent needs no XLM. The sponsor accepts an address-credential auth entry only for `donate`/`veto`, and only when the credential is a contract account equal to the donor named in `args[0]`.
 
 > Riskiest part of the project. Spike it first; if it slips, enforce limits in the backend and have the user sign.
 
@@ -259,8 +262,13 @@ The verifier key can only call `attest`. A fully compromised verifier can only a
 ### 5.3 Creator copilot
 In chat, the creator describes the project. The copilot proposes milestones (%, due date, checklist) and a goal, pins the metadata JSON, and returns an **unsigned** `factory.create_campaign` XDR.
 
-### 5.4 Backer agent (Phase 4)
+### 5.4 Backer agent (Phase 4, `agent/backer.js`)
 The user sets preferences and a budget. The agent reads campaigns and verifier reports, then donates with its `policy_account` session key. Optionally, it vetoes when a report shows red flags.
+- Preferences come from env: `BACKER_KEYWORDS`, `BACKER_PER_CAMPAIGN_XLM`, `BACKER_BUDGET_XLM`, `BACKER_MIN_CONFIDENCE`, `BACKER_AUTO_VETO`.
+- Donates once per matching campaign in `Funding`, capped by the per-campaign amount, the remaining budget and what the campaign still needs.
+- Vetoes an `Approved` milestone inside its window if it is a donor and the verifier report has fraud signals, confidence below the threshold, or is unavailable.
+- Decisions are pure (`decideBackerActions`); the chain caps in `policy_account` are the real limit, so a misbehaving agent is refused on-chain and the tick carries on.
+- Signing: `lib/stellar.js` `signAndSponsorAsPolicyAccount` simulates, signs each auth entry for the account with the session key (`signPolicyAuthEntries`), re-simulates so the footprint covers `__check_auth`, and sends through `/api/sponsor-tx`.
 
 ---
 

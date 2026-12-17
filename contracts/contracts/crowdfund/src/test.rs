@@ -1027,3 +1027,22 @@ fn refund_non_donor_fails() {
     let stranger = Address::generate(&s.env);
     client.refund(&stranger);
 }
+
+/// S6: refunds never depend on the backend's donor list. A donor claims their own refund
+/// with one call and no signature from anyone (no keeper, no indexer, no creator).
+#[test]
+fn donor_self_refund() {
+    let s = setup_default();
+    let client = init_default(&s, 300);
+    let token_client = token::Client::new(&s.env, &s.token_id);
+
+    let d1 = Address::generate(&s.env);
+    mint_and_donate(&s.env, &client, &s.token_id, &d1, 30_000_000);
+    set_time(&s.env, s.deadline);
+    client.finalize();
+
+    s.env.set_auths(&[]); // no mocked authorisations from here on
+    client.refund(&d1);
+    assert_eq!(token_client.balance(&d1), 30_000_000);
+    assert_eq!(token_client.balance(&s.contract_id), 0);
+}
