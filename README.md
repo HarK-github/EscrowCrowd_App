@@ -17,7 +17,7 @@
 
 ![Landing Page](./frontend/src/assets/Stellar-dApp-front.png)
 
-| Dashboard + Persistent AI Copilot | Side-by-Side Launch Builder & Docs | Always-On Copilot (Landing) |
+| Dashboard | Launch Builder + Floating Copilot | Floating Copilot (Landing) |
 |---|---|---|
 | ![Dashboard](./frontend/public/screenshots/dashboard.png) | ![Launch & Copilot](./frontend/public/screenshots/launch-copilot.png) | ![Landing Copilot](./frontend/public/screenshots/landing-copilot.png) |
 
