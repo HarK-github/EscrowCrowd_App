@@ -29,6 +29,7 @@ export function Navbar() {
   const hasDraft = messages.some((m) => !!m.draft);
 
   return (
+    <>
     <nav className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#070505]/80 backdrop-blur-xl px-4 sm:px-8 lg:px-12 py-3.5">
       <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 sm:gap-5 flex-wrap">
@@ -169,19 +170,20 @@ export function Navbar() {
           )}
         </div>
       </div>
-
-      {isCampaignModalOpen && (
-        <CreateCampaignModal
-          key={`${launchKey}-${pendingDraft ? 'draft' : 'manual'}`}
-          isOpen
-          initialDraft={pendingDraft}
-          onClose={handleCloseCampaignModal}
-        />
-      )}
-      <BrowseCampaignsModal
-        isOpen={isBrowseModalOpen}
-        onClose={() => setIsBrowseModalOpen(false)}
-      />
     </nav>
+
+    {isCampaignModalOpen && (
+      <CreateCampaignModal
+        key={`${launchKey}-${pendingDraft ? 'draft' : 'manual'}`}
+        isOpen
+        initialDraft={pendingDraft}
+        onClose={handleCloseCampaignModal}
+      />
+    )}
+    <BrowseCampaignsModal
+      isOpen={isBrowseModalOpen}
+      onClose={() => setIsBrowseModalOpen(false)}
+    />
+    </>
   );
 }
