@@ -5,7 +5,8 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRateLimit } from './sponsor.js';
+import { TransactionBuilder, Contract, Account, Keypair, Networks, Operation, Asset, nativeToScVal } from '@stellar/stellar-sdk';
+import { checkRateLimit, validateInnerTx } from './sponsor.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -67,78 +68,60 @@ describe('checkRateLimit', () => {
 // ─── sponsor.js validation tests ────────────────────────────────────────────
 // These tests exercise validateInnerTx's structural checks by verifying that
 // the function correctly parses and rejects invalid XDR payloads.
-// We mock the RPC re-simulation so we don't need a live Stellar testnet.
+// Real validateInnerTx calls; the factory lookup and RPC re-simulation are injected.
 
 describe('XDR validation rules', () => {
-  // We test the individual guard helpers directly since validateInnerTx
-  // calls the RPC (which we can't hit in unit tests). The integration test
-  // for the full flow goes in e2e/manual testing.
+  const campaign = 'CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD';
+  // isKnown/markKnown are stubbed so the module's registry cache can't leak between tests.
+  const deps = {
+    factoryId: 'CB7IL2VZYRPTFF5QPKIS6RP6FG7U2GX64JFRDTVUJGVJ5673NCD2KB6R',
+    queryFactory: async () => true,
+    isKnown: async () => false,
+    markKnown: async () => {},
+    simulateTx: async () => {},
+  };
+  const kp = Keypair.random();
+  const nowSec = () => Math.floor(Date.now() / 1000);
+  const donateOp = (fn = 'donate') =>
+    new Contract(campaign).call(fn, nativeToScVal(kp.publicKey(), { type: 'address' }), nativeToScVal(1n, { type: 'i128' }));
+  const build = ({ ops = [donateOp()], fee = '10000', timeBounds = { minTime: 0, maxTime: nowSec() + 120 } } = {}) => {
+    const b = new TransactionBuilder(new Account(kp.publicKey(), '1'), { fee, networkPassphrase: Networks.TESTNET, timebounds: timeBounds });
+    ops.forEach((op) => b.addOperation(op));
+    const tx = b.build();
+    tx.sign(kp);
+    return tx.toXDR();
+  };
+  const rejects = (xdr, re, user = kp.publicKey()) => assert.rejects(() => validateInnerTx(xdr, user, deps), re);
 
-  it('rejects non-invokeHostFunction operations', async () => {
-    // A payment operation is not invokeHostFunction
-    const mockOp = { type: 'payment' };
-    const ops = [mockOp];
-
-    // Simulate the check inline
-    if (ops[0].type !== 'invokeHostFunction') {
-      assert.ok(true, 'Correctly rejected non-invokeHostFunction op');
-    } else {
-      assert.fail('Should have rejected');
-    }
+  it('accepts a well-formed donate', async () => {
+    const tx = await validateInnerTx(build(), kp.publicKey(), deps);
+    assert.equal(tx.source, kp.publicKey());
   });
 
-  it('rejects transactions with more than one operation', () => {
-    const ops = [{ type: 'invokeHostFunction' }, { type: 'payment' }];
-    assert.notEqual(ops.length, 1, 'Multi-op transaction correctly detected');
-  });
+  it('rejects non-invokeHostFunction operations', () =>
+    rejects(build({ ops: [Operation.payment({ destination: kp.publicKey(), asset: Asset.native(), amount: '1' })] }), /must be invokeHostFunction/));
 
-  it('rejects expired time bounds', () => {
-    const now = Math.floor(Date.now() / 1000);
-    const maxTime = now - 60; // expired 1 minute ago
-    assert.ok(maxTime <= now, 'Expired time bound correctly detected');
-  });
+  it('rejects transactions with more than one operation', () =>
+    rejects(build({ ops: [donateOp(), donateOp()] }), /exactly one operation \(got 2\)/));
 
-  it('rejects time windows larger than 5 minutes', () => {
-    const now = Math.floor(Date.now() / 1000);
-    const maxTime = now + 10 * 60; // 10 minutes in the future
-    const MAX_WINDOW_SEC = 5 * 60;
-    assert.ok(maxTime - now > MAX_WINDOW_SEC, 'Oversized window correctly detected');
-  });
+  it('rejects expired time bounds', () =>
+    rejects(build({ timeBounds: { minTime: 0, maxTime: nowSec() - 60 } }), /already expired/));
 
-  it('rejects fees above the 1,000,000 stroop ceiling', () => {
-    const CEILING_STROOPS = 1_000_000;
-    const badFee = 2_000_000;
-    assert.ok(badFee > CEILING_STROOPS, 'Fee ceiling enforcement correctly detected');
-  });
+  it('rejects time windows larger than 5 minutes', () =>
+    rejects(build({ timeBounds: { minTime: 0, maxTime: nowSec() + 600 } }), /window too large/));
 
-  it('rejects inner source mismatch', () => {
-    const innerSource = 'GDECLARED';
-    const userAddress = 'GDIFFERENT';
-    assert.notEqual(innerSource, userAddress, 'Source mismatch correctly detected');
-  });
+  it('rejects fees above the sponsorship ceiling', () =>
+    rejects(build({ fee: '200000000' }), /exceeds sponsorship ceiling/));
 
-  it('rejects function names not in the allowlist', () => {
-    const ALLOWED_FUNCTIONS = ['donate'];
-    const badFn = 'withdraw';
-    assert.ok(!ALLOWED_FUNCTIONS.includes(badFn), 'Disallowed function correctly detected');
-  });
+  it('rejects inner source mismatch', () =>
+    rejects(build(), /does not match the declared userAddress/, Keypair.random().publicKey()));
 
-  it('rejects contract IDs not in the whitelist', () => {
-    const WHITELISTED = ['CKNOWN_CONTRACT'];
-    const submitted = 'CUNKNOWN_CONTRACT';
-    assert.ok(!WHITELISTED.includes(submitted), 'Non-whitelisted contract correctly detected');
-  });
-});
+  it('rejects function names not in the allowlist', () =>
+    rejects(build({ ops: [donateOp('withdraw')] }), /not allowed for gasless sponsorship/));
 
-// ─── buildFeeBump fee math test ───────────────────────────────────────────────
-
-describe('fee math', () => {
-  it('feeBump.fee equals innerTx.fee (covering base + resource fees)', () => {
-    // The inner fee from simulation already includes baseFee + resourceFee.
-    // The fee-bump fee must be >= inner fee. We set it to exactly inner fee.
-    const mockInnerFee = 50_000; // typical Soroban donate() resource fee on testnet
-    const feeBumpFee = mockInnerFee; // our rule: exact match, not innerFee + baseFee
-    assert.ok(feeBumpFee >= mockInnerFee, 'feeBump.fee satisfies SDK minimum rule');
-    assert.ok(feeBumpFee <= 1_000_000, 'feeBump.fee is within the 0.1 XLM ceiling');
-  });
+  it('rejects contracts not registered in the factory', () =>
+    assert.rejects(
+      () => validateInnerTx(build(), kp.publicKey(), { ...deps, queryFactory: async () => false }),
+      /not registered in the factory/
+    ));
 });

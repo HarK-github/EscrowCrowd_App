@@ -2,11 +2,20 @@ services:
   - type: web
     name: escrow-backend
     env: node
-    buildCommand: npm install
-    startCommand: node worker.js & node server.js
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /health
     envVars:
       - key: PORT
         value: 3005
+      - key: RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: HORIZON_URL
+        value: https://horizon-testnet.stellar.org
+      - key: STELLAR_NETWORK_PASSPHRASE
+        value: Test SDF Network ; September 2015
+      - key: FACTORY_CONTRACT_ID
+        sync: false
       - key: REDIS_URL
         fromService:
           type: redis
@@ -14,5 +23,9 @@ services:
           property: connectionString
       - key: SPONSOR_SECRET_KEY
         sync: false
-      - key: WHITELISTED_CONTRACTS
+      - key: IPFS_API_URL
+        sync: false
+      - key: IPFS_GATEWAY_URL
+        sync: false
+      - key: INTERNAL_API_SECRET
         sync: false

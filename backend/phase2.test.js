@@ -9,6 +9,9 @@ import {
   Keypair,
   Networks,
   nativeToScVal,
+  Operation,
+  Address,
+  xdr,
 } from '@stellar/stellar-sdk';
 import {
   detectMimeFromBytes,
@@ -20,8 +23,8 @@ import {
   isContractAllowed,
   validateInnerTx,
 } from './sponsor.js';
-import { createApp } from './server.js';
-import { resetMemoryStore } from './store.js';
+import { createApp, pollEventsOnce, handleContractEvent } from './server.js';
+import { resetMemoryStore, getCursor, setCursor, getDonors, getPendingVerifyJobs } from './store.js';
 
 async function withServer(deps, fn) {
   resetMemoryStore();
@@ -49,7 +52,7 @@ test('Upload MIME sniffing & HTTP limits', async (t) => {
     assert.equal(detectMimeFromBytes(Buffer.from('<script>alert(1)</script>')), null);
   });
 
-  await t.test('POST /api/upload rejects disguised file even with application/pdf Content-Type', async () => {
+  await t.test('upload_rejects_fake_type: POST /api/upload rejects disguised file even with application/pdf Content-Type', async () => {
     await withServer(
       { addBufferToIpfs: async () => ({ cid: 'bafyfake', size: 10 }) },
       async (baseUrl) => {
@@ -83,7 +86,7 @@ test('Upload MIME sniffing & HTTP limits', async (t) => {
     );
   });
 
-  await t.test('POST /api/upload enforces per-IP rate limit and 10 MB limit', async () => {
+  await t.test('upload_rate_limited: POST /api/upload enforces per-IP rate limit and 10 MB limit', async () => {
     assert.equal(MAX_UPLOAD_BYTES, 10 * 1024 * 1024);
     await withServer(
       {
@@ -165,7 +168,7 @@ test('Manifest validation', async (t) => {
     );
   });
 
-  await t.test('POST /api/upload/manifest rejects bad shape with 400 and pins valid manifest', async () => {
+  await t.test('manifest_rejects_bad_shape: POST /api/upload/manifest rejects bad shape with 400 and pins valid manifest', async () => {
     await withServer(
       { addBufferToIpfs: async () => ({ cid: 'bafkreimanifest', size: 100 }) },
       async (baseUrl) => {
@@ -230,7 +233,7 @@ test('Sponsor factory-aware allowlist (G5)', async (t) => {
     assert.equal(rejected, false);
   });
 
-  await t.test('validateInnerTx rejects unknown function and unregistered contract', async () => {
+  await t.test('sponsor_rejects_unknown_fn + sponsor_rejects_unregistered: validateInnerTx rejects unknown function and unregistered contract', async () => {
     resetMemoryStore();
     const userKp = Keypair.random();
     const acct = new Account(userKp.publicKey(), '1');
@@ -289,4 +292,205 @@ test('Sponsor factory-aware allowlist (G5)', async (t) => {
     );
     assert.equal(validTx.source, userKp.publicKey());
   });
+});
+
+test('indexer_resumes_from_cursor: polls from the saved ledger and only advances after a clean pass', async () => {
+  resetMemoryStore();
+  const campaign = 'CCETSULYUWUWL3R5UZL3LDKAZ346LWGJX5CBCC5K2ER7CB73O5JPVNWE';
+  const seen = [];
+  const requests = [];
+  await setCursor(500); // as if the backend stopped after ledger 500
+
+  await pollEventsOnce({
+    targets: new Set([campaign]),
+    factoryId: null,
+    fetchLatestLedgerSeq: async () => 520,
+    getEvents: async (req) => {
+      requests.push(req);
+      return { events: [{ type: 'contract', id: 'e1' }, { type: 'contract', id: 'e2', inSuccessfulContractCall: false }] };
+    },
+    handleContractEvent: async (e) => seen.push(e.id),
+  });
+  assert.equal(requests[0].startLedger, 501);
+  assert.deepEqual(seen, ['e1']); // events from failed calls are skipped
+  assert.equal(await getCursor(), 520);
+
+  // An RPC failure mid-pass must not move the cursor, so the next poll retries the same range.
+  await pollEventsOnce({
+    targets: new Set([campaign]),
+    factoryId: null,
+    fetchLatestLedgerSeq: async () => 540,
+    getEvents: async () => {
+      throw new Error('RPC down');
+    },
+    handleContractEvent: async () => {},
+  });
+  assert.equal(await getCursor(), 520);
+});
+
+test('contract_account_auth: sponsor accepts a policy_account only as the donor of donate or veto', async () => {
+  resetMemoryStore();
+  const factoryId = 'CB7IL2VZYRPTFF5QPKIS6RP6FG7U2GX64JFRDTVUJGVJ5673NCD2KB6R';
+  const campaign = 'CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD';
+  const policyAccount = 'CCCQDFUTDL5U2OI3VDLW3BSQTWERNC5EEYGQUCQWDRAWHBQHDKCI6PL2';
+  const otherAccount = 'CAN5OGOKMDLVUB6IF5WKRAWAKH3B4R4GSIW7PRD7ANWBVFN2QT7H6QE3';
+  const sessionKp = Keypair.random();
+  const deps = { factoryId, queryFactory: async () => true, simulateTx: async () => {} };
+
+  const build = (fn, args, signer, v2 = false) => {
+    const invocation = new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+        new xdr.InvokeContractArgs({ contractAddress: new Address(campaign).toScAddress(), functionName: fn, args })
+      ),
+      subInvocations: [],
+    });
+    const credentials = signer
+      ? xdr.SorobanCredentials[v2 ? 'sorobanCredentialsAddressV2' : 'sorobanCredentialsAddress'](
+          new xdr.SorobanAddressCredentials({
+            address: new Address(signer).toScAddress(),
+            nonce: xdr.Int64.fromString('1'),
+            signatureExpirationLedger: 10,
+            signature: xdr.ScVal.scvVoid(),
+          })
+        )
+      : xdr.SorobanCredentials.sorobanCredentialsSourceAccount();
+    const tx = new TransactionBuilder(new Account(sessionKp.publicKey(), '1'), {
+      fee: '10000',
+      networkPassphrase: Networks.TESTNET,
+    })
+      .addOperation(
+        Operation.invokeContractFunction({
+          contract: campaign,
+          function: fn,
+          args,
+          auth: [new xdr.SorobanAuthorizationEntry({ credentials, rootInvocation: invocation })],
+        })
+      )
+      .setTimeout(120)
+      .build();
+    tx.sign(sessionKp);
+    return tx.toXDR();
+  };
+  const donateArgs = (donor) => [nativeToScVal(donor, { type: 'address' }), nativeToScVal(10n, { type: 'i128' })];
+
+  // The policy account signs as the donor it names: accepted.
+  await validateInnerTx(build('donate', donateArgs(policyAccount), policyAccount), sessionKp.publicKey(), deps);
+  // V2 (CAP-71) address credentials, which testnet RPC now returns, are treated the same way.
+  await validateInnerTx(build('donate', donateArgs(policyAccount), policyAccount, true), sessionKp.publicKey(), deps);
+  await assert.rejects(
+    () => validateInnerTx(build('donate', donateArgs(otherAccount), policyAccount, true), sessionKp.publicKey(), deps),
+    /Only source-account auth is permitted/
+  );
+  // Source-account auth still works as before.
+  await validateInnerTx(build('donate', donateArgs(sessionKp.publicKey()), null), sessionKp.publicKey(), deps);
+  // Signing for a different donor than the one named: rejected.
+  await assert.rejects(
+    () => validateInnerTx(build('donate', donateArgs(otherAccount), policyAccount), sessionKp.publicKey(), deps),
+    /Only source-account auth is permitted/
+  );
+  // Address credentials on any other function: rejected.
+  await assert.rejects(
+    () =>
+      validateInnerTx(
+        build('refund', [nativeToScVal(policyAccount, { type: 'address' })], policyAccount),
+        sessionKp.publicKey(),
+        deps
+      ),
+    /Only source-account auth is permitted/
+  );
+});
+
+test('indexer pages past 100 events and polls a campaign registered in the same pass', async () => {
+  resetMemoryStore();
+  const factory = 'CB7IL2VZYRPTFF5QPKIS6RP6FG7U2GX64JFRDTVUJGVJ5673NCD2KB6R';
+  const fresh = 'CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD';
+  const targets = new Set();
+  const requests = [];
+  const seen = [];
+  await setCursor(700);
+  const page = (prefix, n) => Array.from({ length: n }, (_, i) => ({ type: 'contract', id: `${prefix}${i}` }));
+
+  await pollEventsOnce({
+    factoryId: factory,
+    targets,
+    fetchLatestLedgerSeq: async () => 710,
+    getEvents: async (req) => {
+      requests.push(req);
+      const ids = req.filters[0].contractIds;
+      if (ids.includes(factory)) return { events: [{ type: 'contract', id: 'reg' }] };
+      if (!req.cursor) return { events: page('a', 100), cursor: 'c1' };
+      return { events: page('b', 3), cursor: 'c2' };
+    },
+    handleContractEvent: async (e) => {
+      seen.push(e.id);
+      if (e.id === 'reg') targets.add(fresh); // what handleContractEvent does for a factory "reg"
+    },
+  });
+
+  assert.equal(seen.length, 1 + 100 + 3);
+  assert.deepEqual(requests.map((r) => r.filters[0].contractIds), [[factory], [fresh], [fresh]]);
+  assert.equal(requests[1].startLedger, 701); // same window as the factory, not after the cursor
+  assert.equal(requests[2].cursor, 'c1');
+  assert.ok(requests.every((r) => r.endLedger === 711));
+  assert.equal(await getCursor(), 710);
+});
+
+test('GET /api/ipfs/:cid never serves gateway-labelled HTML and sets nosniff', async () => {
+  await withServer(
+    {
+      fetchBufferFromIpfs: async (cid) =>
+        cid === 'bafyhtml'
+          ? { buffer: Buffer.from('<script>alert(1)</script>'), contentType: 'text/html' }
+          : { buffer: Buffer.from('%PDF-1.4 x'), contentType: 'text/html' },
+    },
+    async (base) => {
+      const html = await fetch(`${base}/api/ipfs/bafyhtml`);
+      assert.equal(html.headers.get('content-type'), 'application/octet-stream');
+      assert.equal(html.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(html.headers.get('content-security-policy'), 'sandbox');
+      const pdf = await fetch(`${base}/api/ipfs/bafypdf1`);
+      assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+      assert.equal(pdf.headers.get('content-security-policy'), null);
+    }
+  );
+});
+
+test('internal endpoints: secret required when set; hash lookup returns the owning campaign', async () => {
+  await withServer({ internalSecret: 's3cret' }, async (base) => {
+    const sha = 'ab'.repeat(32);
+    assert.equal((await fetch(`${base}/api/verify-jobs`)).status, 401);
+    assert.equal((await fetch(`${base}/api/file-hashes/${sha}`, { headers: { 'X-Internal-Secret': 'nope' } })).status, 401);
+    const hdr = { 'X-Internal-Secret': 's3cret', 'Content-Type': 'application/json' };
+    const post = await fetch(`${base}/api/file-hashes`, { method: 'POST', headers: hdr, body: JSON.stringify({ sha256: sha, campaignId: 'C_SAME' }) });
+    assert.equal(post.status, 200);
+    const got = await (await fetch(`${base}/api/file-hashes/${sha}`, { headers: hdr })).json();
+    assert.deepEqual(got, { exists: true, campaignId: 'C_SAME' });
+  });
+});
+
+test('handleContractEvent decodes donate and ms_sub events (donor list + verify job)', async () => {
+  resetMemoryStore();
+  const campaign = 'CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD';
+  const donor = Keypair.random().publicKey();
+  const sym = (s) => nativeToScVal(s, { type: 'symbol' });
+  const base = { type: 'contract', contractId: campaign, ledger: 10, txHash: 'h', ledgerClosedAt: 't' };
+
+  await handleContractEvent({
+    ...base,
+    topic: [sym('donate'), nativeToScVal(donor, { type: 'address' })],
+    value: nativeToScVal(25_000_000n, { type: 'i128' }),
+  });
+  assert.deepEqual(await getDonors(campaign), [donor]);
+
+  await handleContractEvent({
+    ...base,
+    topic: [sym('ms_sub'), nativeToScVal(1, { type: 'u32' }), nativeToScVal(2, { type: 'u32' })],
+    value: nativeToScVal('bafyevidence', { type: 'string' }),
+  });
+  const jobs = getPendingVerifyJobs();
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(
+    { campaignId: jobs[0].campaignId, idx: jobs[0].idx, round: jobs[0].round, evidenceCid: jobs[0].evidenceCid },
+    { campaignId: campaign, idx: 1, round: 2, evidenceCid: 'bafyevidence' }
+  );
 });

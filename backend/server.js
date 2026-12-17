@@ -29,7 +29,7 @@ import {
   setCursor,
   addDonor,
   getDonors,
-  hasFileHash,
+  getFileHashCampaign,
   markFileHash,
   addKnownContract,
   getKnownContracts,
@@ -77,7 +77,17 @@ export function createApp(deps = {}) {
   // ─── IPFS Upload Endpoints (ARCHITECTURE §4 & §7) ─────────────────────────
   app.post(
     '/api/upload',
-    (req, _res, next) => {
+    // Rate-limit before express.raw buffers up to MAX_UPLOAD_BYTES of body.
+    async (req, res, next) => {
+      try {
+        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+        const count = await rateIncr(`upload:${ip}`, 60);
+        if (count > uploadLimitPerMin) {
+          return res.status(429).json({ error: 'Upload rate limit exceeded. Try again shortly.' });
+        }
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
       if (!req.headers['content-type']) {
         req.headers['content-type'] = 'application/octet-stream';
       }
@@ -86,12 +96,6 @@ export function createApp(deps = {}) {
     express.raw({ limit: MAX_UPLOAD_BYTES, type: '*/*' }),
     async (req, res) => {
       try {
-        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
-        const count = await rateIncr(`upload:${ip}`, 60);
-        if (count > uploadLimitPerMin) {
-          return res.status(429).json({ error: 'Upload rate limit exceeded. Try again shortly.' });
-        }
-
         const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
         if (buf.length === 0) {
           return res.status(400).json({ error: 'Empty upload body.' });
@@ -143,8 +147,12 @@ export function createApp(deps = {}) {
     }
     try {
       const { buffer, contentType } = await ipfsFetch(cid);
+      // Never echo the gateway's type (it could say text/html): only sniffed media or JSON pass.
       const sniffed = detectMimeFromBytes(buffer);
-      res.setHeader('Content-Type', sniffed || contentType || 'application/octet-stream');
+      const isJson = /^application\/json\b/i.test(contentType || '');
+      res.setHeader('Content-Type', sniffed || (isJson ? 'application/json' : 'application/octet-stream'));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (!sniffed) res.setHeader('Content-Security-Policy', 'sandbox'); // not on PDFs: breaks Chrome's viewer
       return res.send(buffer);
     } catch (err) {
       return res.status(404).json({ error: err.message || 'CID not found on IPFS' });
@@ -185,7 +193,19 @@ export function createApp(deps = {}) {
     res.json({ campaignId: req.params.id, donors });
   });
 
-  // Internal bridge for agent/verifier & file-hash duplicate checks when Redis is unset
+  // Internal bridge for agent/verifier & file-hash duplicate checks when Redis is unset.
+  // With INTERNAL_API_SECRET set, callers must send it as X-Internal-Secret; without it, only
+  // loopback callers are allowed (socket address, not req.ip, which X-Forwarded-For can fake).
+  const internalSecret = deps.internalSecret ?? process.env.INTERNAL_API_SECRET;
+  const internalOnly = (req, res, next) => {
+    const ok = internalSecret
+      ? req.get('x-internal-secret') === internalSecret
+      : ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress);
+    if (!ok) return res.status(401).json({ error: 'Internal endpoint.' });
+    next();
+  };
+  app.use(['/api/verify-jobs', '/api/file-hashes'], internalOnly);
+
   app.get('/api/verify-jobs', (_req, res) => {
     res.json({ jobs: getPendingVerifyJobs() });
   });
@@ -196,8 +216,8 @@ export function createApp(deps = {}) {
   });
 
   app.get('/api/file-hashes/:sha256', async (req, res) => {
-    const exists = await hasFileHash(req.params.sha256);
-    res.json({ exists });
+    const campaignId = await getFileHashCampaign(req.params.sha256);
+    res.json({ exists: Boolean(campaignId), campaignId: campaignId || null });
   });
 
   app.post('/api/file-hashes', async (req, res) => {
@@ -269,32 +289,34 @@ const activeCampaigns = new Set();
 async function syncFactoryCampaigns() {
   const factoryId = process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
   if (!factoryId) return;
+  const PAGE = 100;
   try {
     const contract = new Contract(factoryId);
-    const dummy = new Account(Keypair.random().publicKey(), '0');
-    const tx = new TransactionBuilder(dummy, {
-      fee: '100',
-      networkPassphrase: NETWORK_PASSPHRASE,
-    })
-      .addOperation(
-        contract.call(
-          'get_all_campaigns',
-          nativeToScVal(0, { type: 'u32' }),
-          nativeToScVal(100, { type: 'u32' })
+    for (let offset = 0; ; offset += PAGE) {
+      const dummy = new Account(Keypair.random().publicKey(), '0');
+      const tx = new TransactionBuilder(dummy, {
+        fee: '100',
+        networkPassphrase: NETWORK_PASSPHRASE,
+      })
+        .addOperation(
+          contract.call(
+            'get_all_campaigns',
+            nativeToScVal(offset, { type: 'u32' }),
+            nativeToScVal(PAGE, { type: 'u32' })
+          )
         )
-      )
-      .setTimeout(30)
-      .build();
+        .setTimeout(30)
+        .build();
 
-    const sim = await rpcServer.simulateTransaction(tx);
-    if (rpc.Api.isSimulationSuccess(sim) && sim.result?.retval) {
+      const sim = await rpcServer.simulateTransaction(tx);
+      if (!rpc.Api.isSimulationSuccess(sim) || !sim.result?.retval) break;
       const addresses = scValToNative(sim.result.retval);
-      if (Array.isArray(addresses)) {
-        for (const addr of addresses) {
-          activeCampaigns.add(addr);
-          await addKnownContract(addr);
-        }
+      if (!Array.isArray(addresses)) break;
+      for (const addr of addresses) {
+        activeCampaigns.add(addr);
+        await addKnownContract(addr);
       }
+      if (addresses.length < PAGE) break;
     }
   } catch (err) {
     console.warn('[Indexer] Failed to sync factory campaigns:', err.message);
@@ -452,14 +474,18 @@ async function fetchLatestLedgerSeq() {
   return data?.result?.sequence ? Number(data.result.sequence) : null;
 }
 
-async function pollEventsOnce() {
-  const factoryId = process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
-  const targets = new Set(activeCampaigns);
-  if (factoryId) targets.add(factoryId);
-  if (targets.size === 0) return;
+// deps lets tests stub the RPC; production calls it with none.
+async function pollEventsOnce(deps = {}) {
+  const latestLedger = deps.fetchLatestLedgerSeq ?? fetchLatestLedgerSeq;
+  const getEvents = deps.getEvents ?? ((req) => rpcServer.getEvents(req));
+  const onEvent = deps.handleContractEvent ?? handleContractEvent;
+  const factoryId = 'factoryId' in deps ? deps.factoryId : process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
+  const targets = deps.targets ?? activeCampaigns;
+  if (targets.size === 0 && !factoryId) return;
+  const LIMIT = 100;
 
   try {
-    const currentSeq = await fetchLatestLedgerSeq();
+    const currentSeq = await latestLedger();
     if (!currentSeq) return;
 
     let lastCheckedLedger = await getCursor();
@@ -468,25 +494,31 @@ async function pollEventsOnce() {
     }
 
     if (currentSeq > lastCheckedLedger) {
-      const contractIds = Array.from(targets);
-      for (let i = 0; i < contractIds.length; i += 5) {
-        const chunk = contractIds.slice(i, i + 5);
-        const eventsRes = await rpcServer.getEvents({
-          startLedger: lastCheckedLedger + 1,
-          filters: [{ type: 'contract', contractIds: chunk }],
-          limit: 100,
-        });
-
-        if (eventsRes?.events) {
-          for (const e of eventsRes.events) {
+      // Campaigns registered (factory "reg") during this pass are picked up in the same pass,
+      // from the same start ledger, so their first donations aren't skipped by the cursor.
+      const polled = new Set();
+      const pending = () =>
+        [...(factoryId ? [factoryId] : []), ...targets].filter((id) => !polled.has(id));
+      for (let ids = pending(); ids.length > 0; ids = pending()) {
+        const chunk = ids.slice(0, 5);
+        chunk.forEach((id) => polled.add(id));
+        const filters = [{ type: 'contract', contractIds: chunk }];
+        // endLedger is exclusive: stop at currentSeq so the next pass starts exactly after it.
+        let req = { startLedger: lastCheckedLedger + 1, endLedger: currentSeq + 1, filters, limit: LIMIT };
+        for (;;) {
+          const eventsRes = await getEvents(req);
+          const events = eventsRes?.events ?? [];
+          for (const e of events) {
             if (e.type === 'contract' && e.inSuccessfulContractCall !== false) {
               try {
-                await handleContractEvent(e);
+                await onEvent(e);
               } catch (err) {
                 console.error('[Indexer] Error parsing event:', err.message);
               }
             }
           }
+          if (events.length < LIMIT || !eventsRes.cursor) break;
+          req = { cursor: eventsRes.cursor, endLedger: currentSeq + 1, filters, limit: LIMIT };
         }
       }
       await setCursor(currentSeq);

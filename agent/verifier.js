@@ -52,10 +52,23 @@ export function evaluateLlmVerdict(llmOutput) {
   return { approve: true, reason: 'all_checks_passed' };
 }
 
+// One shared client: creating one per job leaked a connection every verification.
+let sharedRedis = null;
+function getRedis() {
+  if (!process.env.REDIS_URL) return null;
+  sharedRedis ??= new IORedis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
+  return sharedRedis;
+}
+
+// Header for the backend's internal-only routes (see INTERNAL_API_SECRET in server.js).
+function internalHeaders(extra = {}) {
+  const secret = process.env.INTERNAL_API_SECRET;
+  return secret ? { ...extra, 'X-Internal-Secret': secret } : extra;
+}
+
 function defaultHashStore() {
   const backendUrl = getBackendUrl();
-  const redisUrl = process.env.REDIS_URL;
-  const redis = redisUrl ? new IORedis(redisUrl, { maxRetriesPerRequest: null }) : null;
+  const redis = getRedis();
 
   return {
     async getCampaignForHash(sha256) {
@@ -63,10 +76,10 @@ function defaultHashStore() {
       if (redis) {
         return await redis.hget('file_hashes', key);
       }
-      const res = await fetch(`${backendUrl}/api/file-hashes/${key}`);
+      const res = await fetch(`${backendUrl}/api/file-hashes/${key}`, { headers: internalHeaders() });
       if (!res.ok) return null;
       const data = await res.json();
-      return data.exists ? '__other__' : null;
+      return data.campaignId ?? null;
     },
     async markHash(sha256, campaignId) {
       const key = sha256.toLowerCase();
@@ -76,7 +89,7 @@ function defaultHashStore() {
       }
       await fetch(`${backendUrl}/api/file-hashes`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: internalHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ sha256: key, campaignId }),
       });
     },
@@ -306,7 +319,7 @@ export function startVerifierWorker() {
   const attempts = new Map();
   const timer = setInterval(async () => {
     try {
-      const res = await fetch(`${backendUrl}/api/verify-jobs`);
+      const res = await fetch(`${backendUrl}/api/verify-jobs`, { headers: internalHeaders() });
       if (!res.ok) return;
       const { jobs } = await res.json();
       for (const job of jobs || []) {
@@ -319,12 +332,14 @@ export function startVerifierWorker() {
           await verifySubmission(job);
           await fetch(`${backendUrl}/api/verify-jobs/${encodeURIComponent(job.id)}/ack`, {
             method: 'POST',
+            headers: internalHeaders(),
           });
         } catch (err) {
           console.error(`[Verifier] Job ${job.id} error (attempt ${count}):`, err.message);
           if (count >= 3 || /InvalidAction/i.test(err.message)) {
             await fetch(`${backendUrl}/api/verify-jobs/${encodeURIComponent(job.id)}/ack`, {
               method: 'POST',
+              headers: internalHeaders(),
             }).catch(() => {});
           }
         } finally {

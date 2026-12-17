@@ -10,6 +10,8 @@ import {
   Networks,
   StrKey,
   nativeToScVal,
+  scValToNative,
+  Address,
   rpc,
 } from '@stellar/stellar-sdk';
 import { isContractKnown, addKnownContract } from './store.js';
@@ -129,19 +131,34 @@ export async function isContractAllowed(contractId, fnName, deps = {}) {
   return false;
 }
 
-function validateAuthEntries(op) {
-  if (!op.auth || op.auth.length === 0) return;
-  for (const authEntry of op.auth) {
+// A contract account (policy_account) may sign with address credentials, but only as the
+// donor/backer named in the first argument of donate or veto. Everything else needs source-account auth.
+export const CONTRACT_ACCOUNT_FNS = ['donate', 'veto'];
+
+function credentialAddress(entry) {
+  const c = entry?.credentials;
+  if (c?.type === 'sorobanCredentialsSourceAccount') return null;
+  if (c?.type === 'sorobanCredentialsAddress') return Address.fromScAddress(c.address.address).toString();
+  if (c?.type === 'sorobanCredentialsAddressV2') return Address.fromScAddress(c.addressV2.address).toString();
+  // Delegated credentials and anything unknown are refused rather than guessed at.
+  throw new Error('Unexpected auth credential type in transaction. Only source-account auth is permitted, except a contract account signing as the donor of donate or veto.');
+}
+
+function validateAuthEntries(op, fnName) {
+  for (const entry of op.auth || []) {
+    const signer = credentialAddress(entry);
+    if (signer === null) continue;
+    const firstArg = op.func?.invokeContract?.args?.[0];
+    let named = null;
     try {
-      const creds = authEntry.credentials();
-      const credType = creds.switch().value;
-      if (credType !== 0) {
-        throw new Error(
-          'Unexpected auth credential type in transaction. Only source-account auth is permitted for sponsored transactions.'
-        );
-      }
-    } catch (e) {
-      if (e.message.includes('Unexpected auth')) throw e;
+      named = firstArg ? scValToNative(firstArg) : null;
+    } catch {
+      named = null;
+    }
+    if (!CONTRACT_ACCOUNT_FNS.includes(fnName) || !StrKey.isValidContract(signer) || signer !== named) {
+      throw new Error(
+        'Unexpected auth credential type in transaction. Only source-account auth is permitted, except a contract account signing as the donor of donate or veto.'
+      );
     }
   }
 }
@@ -222,7 +239,7 @@ export async function validateInnerTx(innerTxXdr, userAddress, deps = {}) {
   }
 
   // ⑧ Auth entries — no unexpected sub-contract invocations
-  validateAuthEntries(op);
+  validateAuthEntries(op, fnName);
 
   // Server-side re-simulation
   if (deps.simulateTx) {
@@ -275,7 +292,8 @@ function getLimits() {
 function getRateLimitWindow(key) {
   const now = Date.now();
   const timestamps = (rateLimitStore.get(key) || []).filter((t) => now - t < WINDOW_MS);
-  rateLimitStore.set(key, timestamps);
+  // Drop idle keys so the map doesn't grow with every IP and wallet ever seen.
+  if (timestamps.length === 0) rateLimitStore.delete(key);
   return timestamps;
 }
 

@@ -11,6 +11,9 @@ import {
   scValToNative,
   xdr,
   rpc,
+  Address,
+  Operation,
+  authorizeEntry,
 } from '@stellar/stellar-sdk';
 
 export const RPC_URL = process.env.RPC_URL || 'https://soroban-testnet.stellar.org';
@@ -191,5 +194,80 @@ export async function signAndSponsorTx(signerKp, contractId, fnName, args = [], 
   if (!res.ok) {
     throw new Error(data.error || `Sponsor rejected ${fnName} (${res.status})`);
   }
+  return data;
+}
+
+// #[contracttype] structs are maps with symbol keys; nativeToScVal would default to string keys.
+export function accSignatureScVal(publicKey, signature) {
+  return nativeToScVal(
+    { public_key: Buffer.from(publicKey), signature: Buffer.from(signature) },
+    { type: { public_key: ['symbol', 'bytes'], signature: ['symbol', 'bytes'] } }
+  );
+}
+
+/**
+ * Signs every auth entry made out to `accountId` (a policy_account contract) with `signerKp`.
+ * The signature is the contract's `AccSignature { public_key, signature }` over the SDK-built
+ * authorisation preimage, which is what `__check_auth` verifies. Other entries pass through.
+ */
+export async function signPolicyAuthEntries(entries, signerKp, accountId, validUntilLedger, networkPassphrase = NETWORK_PASSPHRASE) {
+  const signer = async (_preimage, payload) => ({
+    signatureScVal: accSignatureScVal(signerKp.rawPublicKey(), signerKp.sign(Buffer.from(payload))),
+  });
+  return Promise.all(
+    entries.map((entry) => {
+      // Testnet RPC now returns V2 (CAP-71) address credentials; authorizeEntry handles both.
+      const c = entry.credentials;
+      const addr = c?.type === 'sorobanCredentialsAddress' ? c.address : c?.type === 'sorobanCredentialsAddressV2' ? c.addressV2 : null;
+      const mine = addr !== null && Address.fromScAddress(addr.address).toString() === accountId;
+      return mine ? authorizeEntry(entry, signer, validUntilLedger, networkPassphrase) : entry;
+    })
+  );
+}
+
+/**
+ * Builds a call authorised by a policy_account through `signerKp` (an agent session key, or the
+ * owner key for add_agent / revoke_agent). `signerKp`'s own G-account is the transaction source.
+ * Returns the signed transaction, ready to sponsor or submit.
+ */
+export async function buildPolicyAccountTx(signerKp, accountId, contractId, fnName, args) {
+  const rpcServer = makeRpcServer();
+  const loaded = await makeHorizonServer().loadAccount(signerKp.publicKey());
+  const contract = new Contract(contractId);
+  // build() bumps the account's sequence, so every build starts from a fresh copy.
+  const build = (op) =>
+    new TransactionBuilder(new Account(loaded.accountId(), loaded.sequenceNumber()), {
+      fee: '100',
+      networkPassphrase: NETWORK_PASSPHRASE,
+    })
+      .addOperation(op)
+      .setTimeout(4 * 60)
+      .build();
+
+  // 1. Recording simulation: learn which auth entries (with nonces) the call needs.
+  const first = await rpcServer.simulateTransaction(build(contract.call(fnName, ...args)));
+  if (rpc.Api.isSimulationError(first)) throw new Error(`Simulation failed (${fnName}): ${first.error}`);
+  const { sequence } = await rpcServer.getLatestLedger();
+  const auth = await signPolicyAuthEntries(first.result?.auth ?? [], signerKp, accountId, sequence + 60);
+
+  // 2. Enforcing simulation with the signed entries, so the footprint covers __check_auth's reads.
+  const signedOp = Operation.invokeContractFunction({ contract: contractId, function: fnName, args, auth });
+  const second = await rpcServer.simulateTransaction(build(signedOp));
+  if (rpc.Api.isSimulationError(second)) throw new Error(`Policy rejected ${fnName}: ${second.error}`);
+  const tx = rpc.assembleTransaction(build(signedOp), second).build();
+  tx.sign(signerKp);
+  return tx;
+}
+
+/** Sends a policy_account call through the fee sponsor, so the agent needs no XLM. */
+export async function signAndSponsorAsPolicyAccount(sessionKp, accountId, campaignId, fnName, args, backendUrl = getBackendUrl()) {
+  const tx = await buildPolicyAccountTx(sessionKp, accountId, campaignId, fnName, args);
+  const res = await fetch(`${backendUrl}/api/sponsor-tx`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ innerTxXdr: tx.toXDR(), userAddress: sessionKp.publicKey() }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Sponsor rejected ${fnName} (${res.status})`);
   return data;
 }

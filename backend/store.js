@@ -84,14 +84,6 @@ export async function getDonors(campaignId) {
   return Array.from(memDonors.get(campaignId) || []);
 }
 
-export async function hasFileHash(sha256) {
-  const key = sha256.toLowerCase();
-  if (redis) {
-    return (await redis.hexists('file_hashes', key)) === 1;
-  }
-  return memFileHashes.has(key);
-}
-
 export async function getFileHashCampaign(sha256) {
   const key = sha256.toLowerCase();
   if (redis) {

@@ -86,11 +86,17 @@ async function fetchCampaignDonors(campaignId, redis) {
   }
 }
 
+// "campaignId:donor" pairs already refunded. The contract has no is_refunded getter, so the keeper
+// remembers successes and "Already refunded" failures instead of resubmitting them every tick.
+// shortcut: in-memory, so a restart retries each done refund once (it fails cheaply in simulation).
+const doneRefunds = new Set();
+
 /**
  * Runs one keeper sweep across all factory-registered campaigns.
  */
 export async function runKeeperTick(deps = {}) {
   const nowSec = deps.nowSec ?? Math.floor(Date.now() / 1000);
+  const refunded = deps.refunded ?? doneRefunds;
   const listCampaigns = deps.listCampaigns ?? (() => listFactoryCampaigns());
   const readState = deps.getCampaignState ?? getCampaignState;
   const readMs = deps.getMilestone ?? getMilestone;
@@ -121,7 +127,9 @@ export async function runKeeperTick(deps = {}) {
         milestones.push({ idx: i, ...ms, due: spec.due, amount_bps: spec.amount_bps });
       }
       const donors =
-        Number(state.phase) === 3 || Number(state.phase) === 4 ? await getDonors(campaignId) : [];
+        Number(state.phase) === 3 || Number(state.phase) === 4
+          ? (await getDonors(campaignId)).filter((d) => !refunded.has(`${campaignId}:${d}`))
+          : [];
 
       const actions = evaluateCampaignActions({
         campaignId,
@@ -132,12 +140,17 @@ export async function runKeeperTick(deps = {}) {
       });
 
       for (const action of actions) {
+        const refundKey = action.fn === 'refund' ? `${campaignId}:${action.args[0]}` : null;
         try {
           const res = await execAction(action);
           executed.push({ ...action, ok: true, res });
+          if (refundKey) refunded.add(refundKey);
         } catch (err) {
-          // Safe to retry: already-refunded / race-lost calls fail in simulation
+          // Safe to retry: race-lost calls fail in simulation
           executed.push({ ...action, ok: false, error: err.message });
+          if (refundKey && /Already refunded/i.test(err.message)) refunded.add(refundKey);
+          // The sponsor allows few calls per wallet per minute; the rest wait for the next tick.
+          if (/rate limit/i.test(err.message)) break;
         }
       }
     } catch (err) {
