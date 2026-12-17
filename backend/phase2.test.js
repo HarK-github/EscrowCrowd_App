@@ -494,3 +494,37 @@ test('handleContractEvent decodes donate and ms_sub events (donor list + verify 
     { campaignId: campaign, idx: 1, round: 2, evidenceCid: 'bafyevidence' }
   );
 });
+
+test('POST /api/copilot/chat returns a draft, maps bad input to 400 and model failure to 502, and rate-limits', async () => {
+  const post = (baseUrl, body) =>
+    fetch(`${baseUrl}/api/copilot/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const badInput = Object.assign(new Error('Send between 1 and 12 messages.'), { code: 'BAD_INPUT' });
+  let mode = 'ok';
+  await withServer(
+    {
+      copilotLimitPerMin: 3,
+      chatDraft: async (messages) => {
+        if (mode === 'bad') throw badInput;
+        if (mode === 'llm') throw new Error('model down');
+        return { reply: 'Plan ready.', draft: { title: messages[0].content } };
+      },
+    },
+    async (baseUrl) => {
+      const ok = await post(baseUrl, { messages: [{ role: 'user', content: 'Solar pump' }] });
+      assert.equal(ok.status, 200);
+      assert.deepEqual(await ok.json(), { reply: 'Plan ready.', draft: { title: 'Solar pump' } });
+
+      mode = 'bad';
+      assert.equal((await post(baseUrl, { messages: [] })).status, 400);
+      mode = 'llm';
+      const failed = await post(baseUrl, { messages: [{ role: 'user', content: 'x' }] });
+      assert.equal(failed.status, 502);
+      assert.doesNotMatch((await failed.json()).error, /model down/); // internal errors are not leaked
+      assert.equal((await post(baseUrl, { messages: [] })).status, 429);
+    }
+  );
+});

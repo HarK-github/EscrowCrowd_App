@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { evaluateLlmVerdict, verifySubmission } from './verifier.js';
 import { evaluateCampaignActions, runKeeperTick } from './keepers.js';
-import { draftCampaign, normalizeMilestonePlan } from './copilot.js';
+import { draftCampaign, normalizeMilestonePlan, chatDraft } from './copilot.js';
 import { MCP_TOOLS, executeMcpTool, createMcpServer } from './mcp.js';
 
 function makeHashStore(initial = {}) {
@@ -438,6 +438,43 @@ test('Creator copilot & MCP server tools', async (t) => {
     assert.equal(res.metaCid, 'bafymetacopilot');
     assert.equal(res.unsignedXdr, 'AAAA_UNSIGNED_XDR');
     assert.equal(res.metadata.milestones[0].amount_bps + res.metadata.milestones[1].amount_bps, 10000);
+  });
+
+  await t.test('chatDraft shapes a plan for the launch form and rejects bad input', async () => {
+    let seenPrompt = '';
+    const res = await chatDraft(
+      [
+        { role: 'user', content: 'Solar pump for a farm' },
+        { role: 'assistant', content: 'Here is a plan.' },
+        { role: 'user', content: 'Make it two milestones' },
+      ],
+      {
+        callLlm: async (prompt) => {
+          seenPrompt = prompt;
+          return {
+            reply: 'Two milestones.',
+            title: 'Solar Pump',
+            goalXlm: 200,
+            milestones: [
+              { title: 'Parts', amount_bps: 3000, due_offset_hours: 24, checklist: ['invoice'] },
+              { title: 'Install', amount_bps: 7000, due_offset_hours: 48, checklist: ['photo_proof'] },
+            ],
+          };
+        },
+      }
+    );
+    assert.match(seenPrompt, /Creator: Make it two milestones/);
+    assert.equal(res.reply, 'Two milestones.');
+    assert.equal(res.draft.goalXlm, 200);
+    assert.deepEqual(res.draft.milestones.map((m) => m.percent), [30, 70]);
+    // Offsets are per step (the form adds them up), not cumulative.
+    assert.deepEqual(res.draft.milestones.map((m) => m.dueOffsetMinutes), [24 * 60, 48 * 60]);
+
+    await assert.rejects(() => chatDraft([], { callLlm: async () => ({}) }), /between 1 and/);
+    await assert.rejects(
+      () => chatDraft([{ role: 'user', content: 'x'.repeat(2001) }], { callLlm: async () => ({}) }),
+      /characters/
+    );
   });
 
   await t.test('MCP server exposes all 6 tools and returns unsigned XDRs', async () => {

@@ -58,12 +58,58 @@ async function callCopilotLlm(description) {
     model: google(modelName),
     system:
       'You help crowdfunding creators structure milestone-based escrow campaigns. ' +
-      'Respond ONLY with JSON: {"title":"...","description":"...","goalXlm":100,"milestones":[{"title":"...","amount_bps":5000,"due_offset_hours":72,"checklist":["invoice","photo_proof"]}]}',
+      'Respond ONLY with JSON: {"reply":"one or two friendly sentences explaining the plan","title":"...","description":"...","goalXlm":100,"milestones":[{"title":"...","amount_bps":5000,"due_offset_hours":72,"checklist":["invoice","photo_proof"]}]}',
     prompt: `Draft milestones, checklists, and a realistic XLM goal for this project:\n${description}`,
   });
 
   const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
   return JSON.parse(cleaned);
+}
+
+// Chat limits: the endpoint is public, so keep prompts small.
+export const COPILOT_MAX_MESSAGES = 12;
+export const COPILOT_MAX_CHARS = 2000;
+const badInput = (msg) => Object.assign(new Error(msg), { code: 'BAD_INPUT' });
+
+/**
+ * Chat turn for the in-app copilot: turns the conversation so far into a campaign plan
+ * shaped for the frontend's launch form (percent shares, per-step due offsets in minutes).
+ * The creator reviews and signs it there; nothing is pinned or built here.
+ */
+export async function chatDraft(messages, deps = {}) {
+  const callLlm = deps.callLlm ?? callCopilotLlm;
+  if (!Array.isArray(messages) || messages.length === 0 || messages.length > COPILOT_MAX_MESSAGES) {
+    throw badInput(`Send between 1 and ${COPILOT_MAX_MESSAGES} messages.`);
+  }
+  const turns = messages.map((m) => {
+    const role = m?.role === 'assistant' ? 'Copilot' : 'Creator';
+    const content = typeof m?.content === 'string' ? m.content.trim() : '';
+    if (!content || content.length > COPILOT_MAX_CHARS) {
+      throw badInput(`Each message must be 1-${COPILOT_MAX_CHARS} characters.`);
+    }
+    return `${role}: ${content}`;
+  });
+
+  const proposal = await callLlm(
+    `Conversation so far (apply the creator's latest requests to the plan):\n${turns.join('\n')}`
+  );
+  const plan = normalizeMilestonePlan(proposal?.milestones, 0);
+  let prevDue = 0;
+  const milestones = plan.map((m) => {
+    const stepMinutes = Math.round((m.due - prevDue) / 60);
+    prevDue = m.due;
+    return { title: m.title.slice(0, 120), percent: m.amount_bps / 100, dueOffsetMinutes: stepMinutes, checklist: m.checklist };
+  });
+
+  return {
+    reply: String(proposal?.reply || 'Here is a plan you can review and launch.').slice(0, 600),
+    draft: {
+      title: String(proposal?.title || 'Untitled Campaign').slice(0, 200),
+      description: String(proposal?.description || '').slice(0, 5000),
+      goalXlm: Math.max(1, Number(proposal?.goalXlm) || 100),
+      milestones,
+    },
+  };
 }
 
 /**

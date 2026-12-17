@@ -232,6 +232,24 @@ export function createApp(deps = {}) {
     return res.json({ ok: true });
   });
 
+  // ─── Creator Copilot chat (agent/copilot.js) ──────────────────────────────
+  // Returns a draft plan only; the creator reviews it and signs the launch in their wallet.
+  const copilotLimitPerMin = deps.copilotLimitPerMin ?? Number(process.env.COPILOT_MAX_PER_MIN || 10);
+  app.post('/api/copilot/chat', async (req, res) => {
+    try {
+      const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+      if ((await rateIncr(`copilot:${ip}`, 60)) > copilotLimitPerMin) {
+        return res.status(429).json({ error: 'Too many copilot requests. Try again in a minute.' });
+      }
+      const chatDraft = deps.chatDraft ?? (await import('../agent/copilot.js')).chatDraft;
+      return res.json(await chatDraft(req.body?.messages));
+    } catch (err) {
+      if (err.code === 'BAD_INPUT') return res.status(400).json({ error: err.message });
+      console.error('[Copilot]', err.message);
+      return res.status(502).json({ error: 'The copilot could not draft a plan right now.' });
+    }
+  });
+
   // ─── Gasless Sponsorship Endpoints ────────────────────────────────────────
   app.get('/api/sponsor-status', async (_req, res) => {
     try {

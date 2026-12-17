@@ -23,6 +23,7 @@ import {
 } from '../hooks/useCrowdfundingContract';
 import { BACKEND_URL, getIpfsViewUrl } from '../config';
 import { useToast } from './Toast';
+import { VerifierReport } from './VerifierReport';
 
 interface MilestonePanelProps {
   contractId: string;
@@ -330,17 +331,10 @@ export function MilestonePanel({
                     <FileText size={12} /> View Evidence Manifest <ExternalLink size={11} />
                   </a>
                 )}
-                {ms.reportCid && (
-                  <a
-                    href={getIpfsViewUrl(ms.reportCid)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-blue-400 hover:underline inline-flex items-center gap-1"
-                  >
-                    <CheckCircle2 size={12} /> View AI Verifier Report <ExternalLink size={11} />
-                  </a>
-                )}
               </div>
+
+              {/* The verifier agent's review, shown in full instead of as a raw IPFS link */}
+              {ms.reportCid && <VerifierReport key={ms.reportCid} cid={ms.reportCid} />}
 
               {/* Veto progress during Approved / Vetoed */}
               {(ms.status === 3 || ms.status === 4) && (

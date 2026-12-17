@@ -19,6 +19,7 @@ import {
   useFactoryContract,
 } from '../hooks/useCrowdfundingContract';
 import { DEFAULT_VERIFIER_ADDRESS, getExplorerContractUrl } from '../config';
+import { CopilotChat, type CopilotDraft } from './CopilotChat';
 
 interface ModalProps {
   isOpen: boolean;
@@ -227,6 +228,20 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
     setMilestones((prev) => prev.map((m, i) => (i === idx ? { ...m, [field]: value } : m)));
   };
 
+  const applyDraft = (d: CopilotDraft) => {
+    setTitle(d.title);
+    setDescription(d.description);
+    setGoal(String(d.goalXlm));
+    setMilestones(
+      d.milestones.map((m) => ({
+        title: m.title,
+        percent: String(m.percent),
+        dueOffsetMinutes: String(m.dueOffsetMinutes),
+        checklistText: m.checklist.join(', '),
+      }))
+    );
+  };
+
   const handleDeploy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasEnoughBalance) {
@@ -362,6 +377,8 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
             </div>
           ) : (
             <form onSubmit={handleDeploy} className="flex flex-col gap-4">
+              <CopilotChat onApply={applyDraft} disabled={isSubmitting} />
+
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Campaign Title
