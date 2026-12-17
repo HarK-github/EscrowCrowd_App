@@ -17,6 +17,7 @@ import {
   detectMimeFromBytes,
   validateManifestBody,
   MAX_UPLOAD_BYTES,
+  addBufferToIpfs,
 } from './ipfs.js';
 import {
   ALLOWED_FUNCTIONS,
@@ -527,4 +528,43 @@ test('POST /api/copilot/chat returns a draft, maps bad input to 400 and model fa
       assert.equal((await post(baseUrl, { messages: [] })).status, 429);
     }
   );
+});
+
+test('addBufferToIpfs pins to Pinata when PINATA_JWT is set, else to the Kubo node', async () => {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    const pinata = String(url).includes('pinata');
+    return { ok: true, json: async () => (pinata ? { IpfsHash: 'bafypinata', PinSize: 3 } : { Hash: 'bafykubo', Size: '3' }) };
+  };
+  try {
+    process.env.PINATA_JWT = 'test-jwt';
+    assert.deepEqual(await addBufferToIpfs(Buffer.from('abc'), 'a.txt'), { cid: 'bafypinata', size: 3 });
+    assert.equal(calls[0].url, 'https://api.pinata.cloud/pinning/pinFileToIPFS');
+    assert.equal(calls[0].init.headers.Authorization, 'Bearer test-jwt');
+    assert.equal(calls[0].init.body.get('pinataOptions'), '{"cidVersion":1}');
+
+    delete process.env.PINATA_JWT;
+    assert.deepEqual(await addBufferToIpfs(Buffer.from('abc'), 'a.txt', 'http://kubo'), { cid: 'bafykubo', size: 3 });
+    assert.equal(calls[1].url, 'http://kubo/api/v0/add?cid-version=1&pin=true');
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.PINATA_JWT;
+  }
+});
+
+test('campaign metadata accepts optional documents and rejects bad ones', () => {
+  const meta = {
+    title: 'Solar Pump',
+    description: 'Irrigation',
+    milestones: [{ title: 'Parts', amount_bps: 10000, due: 1000, checklist: ['invoice'] }],
+  };
+  const doc = { cid: 'bafydoc', sha256: 'a'.repeat(64), name: 'agreement.pdf', mime: 'application/pdf' };
+  assert.deepEqual(validateManifestBody(meta), { valid: true, kind: 'metadata' });
+  assert.deepEqual(validateManifestBody({ ...meta, documents: [doc] }), { valid: true, kind: 'metadata' });
+  assert.equal(validateManifestBody({ ...meta, documents: [{ ...doc, mime: 'text/html' }] }).valid, false);
+  assert.equal(validateManifestBody({ ...meta, documents: [{ ...doc, extra: 1 }] }).valid, false);
+  assert.equal(validateManifestBody({ ...meta, documents: Array(6).fill(doc) }).valid, false);
+  assert.equal(validateManifestBody({ ...meta, other: 1 }).valid, false);
 });

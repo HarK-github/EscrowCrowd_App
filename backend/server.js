@@ -244,7 +244,12 @@ export function createApp(deps = {}) {
         return res.status(429).json({ error: 'Too many copilot requests. Try again in a minute.' });
       }
       const chatDraft = deps.chatDraft ?? (await import('../agent/copilot.js')).chatDraft;
-      return res.json(await chatDraft(req.body?.messages));
+      const docs = req.body?.documents;
+      return res.json(
+        docs?.length
+          ? await chatDraft(req.body?.messages, { documents: docs })
+          : await chatDraft(req.body?.messages)
+      );
     } catch (err) {
       if (err.code === 'BAD_INPUT') return res.status(400).json({ error: err.message });
       console.error('[Copilot]', err.message);

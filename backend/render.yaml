@@ -27,6 +27,13 @@ services:
         sync: false
       - key: IPFS_GATEWAY_URL
         sync: false
+      # Pinata hosted IPFS: set PINATA_JWT, or PINATA_API_KEY + PINATA_API_SECRET
+      - key: PINATA_JWT
+        sync: false
+      - key: PINATA_API_KEY
+        sync: false
+      - key: PINATA_API_SECRET
+        sync: false
       - key: INTERNAL_API_SECRET
         sync: false
       - key: VERIFIER_SECRET_KEY

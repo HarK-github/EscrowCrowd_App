@@ -292,6 +292,71 @@ test('Verifier decision rules & mocked LLM verification', async (t) => {
     assert.equal(noFile.reason, 'evidence_unavailable');
     assert.equal(llmCalled, false);
   });
+
+  await t.test('verifier loads campaign baseline documents, verifies hashes, and passes them to LLM', async () => {
+    const agreementBuf = Buffer.from('%PDF-1.4\nSigned Solar Quote: 40 XLM for 2 inverters');
+    const agreementSha = crypto.createHash('sha256').update(agreementBuf).digest('hex');
+    let receivedDocs = [];
+
+    const okRes = await verifySubmission(
+      { campaignId, idx: 0, round: 1, evidenceCid: manifestCid },
+      {
+        ...baseDeps,
+        hashStore: makeHashStore(),
+        fetchJsonFromIpfs: async (cid) => {
+          if (cid === metaCid) {
+            return {
+              title: 'Solar',
+              description: 'Test',
+              documents: [
+                { cid: 'bafyagreement', sha256: agreementSha, name: 'quote.pdf', mime: 'application/pdf' },
+              ],
+              milestones: [{ title: 'M1', amount_bps: 4000, due: 999999, checklist: ['invoice'] }],
+            };
+          }
+          return baseDeps.fetchJsonFromIpfs(cid);
+        },
+        fetchFromIpfs: async (cid) => (cid === 'bafyagreement' ? agreementBuf : pdfBuf),
+        callLlm: async ({ campaignDocuments }) => {
+          receivedDocs = campaignDocuments;
+          return {
+            items: [{ item: 'invoice', status: 'met', reason: 'Matches signed quote', file: 'bafypdf001' }],
+            fraud_signals: [],
+            confidence: 0.94,
+          };
+        },
+        submitAttest: async (approve) => ({ approve }),
+      }
+    );
+    assert.equal(okRes.approve, true);
+    assert.equal(receivedDocs.length, 1);
+    assert.equal(receivedDocs[0].name, 'quote.pdf');
+    assert.equal(receivedDocs[0].cid, 'bafyagreement');
+
+    const badDocRes = await verifySubmission(
+      { campaignId, idx: 0, round: 1, evidenceCid: manifestCid },
+      {
+        ...baseDeps,
+        hashStore: makeHashStore(),
+        fetchJsonFromIpfs: async (cid) => {
+          if (cid === metaCid) {
+            return {
+              title: 'Solar',
+              description: 'Test',
+              documents: [
+                { cid: 'bafyagreement', sha256: '0'.repeat(64), name: 'quote.pdf', mime: 'application/pdf' },
+              ],
+              milestones: [{ title: 'M1', amount_bps: 4000, due: 999999, checklist: ['invoice'] }],
+            };
+          }
+          return baseDeps.fetchJsonFromIpfs(cid);
+        },
+        submitAttest: async (approve) => ({ approve }),
+      }
+    );
+    assert.equal(badDocRes.approve, false);
+    assert.equal(badDocRes.reason, 'campaign_document_hash_mismatch');
+  });
 });
 
 test('Keeper scheduling & tick execution', async (t) => {
@@ -474,6 +539,44 @@ test('Creator copilot & MCP server tools', async (t) => {
     await assert.rejects(
       () => chatDraft([{ role: 'user', content: 'x'.repeat(2001) }], { callLlm: async () => ({}) }),
       /characters/
+    );
+  });
+
+  await t.test('chatDraft reads attached campaign documents and forwards them to callLlm', async () => {
+    const proposalBuf = Buffer.from('%PDF-1.4\nVendor quote 120 XLM');
+    let seenDocs = [];
+    const res = await chatDraft(
+      [{ role: 'user', content: 'Draft milestones from our proposal PDF' }],
+      {
+        documents: [{ cid: 'bafyprop1', name: 'proposal.pdf', mime: 'application/pdf' }],
+        fetchFromIpfs: async () => proposalBuf,
+        callLlm: async (_prompt, docs) => {
+          seenDocs = docs;
+          return {
+            reply: 'Drafted from proposal.pdf.',
+            title: 'Vendor Solar Build',
+            description: 'From proposal',
+            goalXlm: 120,
+            milestones: [
+              { title: 'Hardware order', amount_bps: 5000, due_offset_hours: 48, checklist: ['vendor_invoice'] },
+              { title: 'Install', amount_bps: 5000, due_offset_hours: 96, checklist: ['completion_photo'] },
+            ],
+          };
+        },
+      }
+    );
+    assert.equal(seenDocs.length, 1);
+    assert.equal(seenDocs[0].name, 'proposal.pdf');
+    assert.equal(res.draft.goalXlm, 120);
+
+    await assert.rejects(
+      () =>
+        chatDraft([{ role: 'user', content: 'test' }], {
+          documents: [{ cid: 'c1', name: 'bad.html', mime: 'text/html' }],
+          fetchFromIpfs: async () => Buffer.from('x'),
+          callLlm: async () => ({}),
+        }),
+      /valid cid and PDF\/PNG\/JPEG/
     );
   });
 

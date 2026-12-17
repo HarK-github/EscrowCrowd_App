@@ -15,6 +15,8 @@ const EVIDENCE_FILE_KEYS = new Set(['cid', 'sha256', 'name', 'mime', 'checklist_
 const EVIDENCE_MANIFEST_KEYS = new Set(['campaign', 'milestone', 'files']);
 const CAMPAIGN_META_KEYS = new Set(['title', 'description', 'milestones']);
 const META_MILESTONE_KEYS = new Set(['title', 'amount_bps', 'due', 'checklist']);
+const META_DOCUMENT_KEYS = new Set(['cid', 'sha256', 'name', 'mime']);
+export const MAX_CAMPAIGN_DOCUMENTS = 5;
 
 /**
  * Sniffs MIME type strictly from magic bytes (ignoring Content-Type).
@@ -127,9 +129,28 @@ export function validateManifestBody(body) {
     return { valid: true, kind: 'evidence' };
   }
 
-  // Case 2: Campaign metadata { title, description, milestones }
-  if (!hasExactKeys(body, CAMPAIGN_META_KEYS)) {
-    return { valid: false, error: 'Metadata must contain exact fields: title, description, milestones.' };
+  // Case 2: Campaign metadata { title, description, milestones, documents? }
+  const { documents, ...core } = body;
+  if (!hasExactKeys(core, CAMPAIGN_META_KEYS)) {
+    return { valid: false, error: 'Metadata must contain exact fields: title, description, milestones (documents optional).' };
+  }
+  if (documents !== undefined) {
+    if (!Array.isArray(documents) || documents.length > MAX_CAMPAIGN_DOCUMENTS) {
+      return { valid: false, error: `Documents must be an array of at most ${MAX_CAMPAIGN_DOCUMENTS} files.` };
+    }
+    for (let i = 0; i < documents.length; i++) {
+      const d = documents[i];
+      if (
+        !hasExactKeys(d, META_DOCUMENT_KEYS) ||
+        !isNonEmptyString(d.cid, 100) ||
+        typeof d.sha256 !== 'string' ||
+        !/^[a-f0-9]{64}$/i.test(d.sha256) ||
+        !isNonEmptyString(d.name, 255) ||
+        !ALLOWED_MIMES.has(d.mime)
+      ) {
+        return { valid: false, error: `Document ${i} must have a valid cid, sha256, name and PDF/PNG/JPEG mime.` };
+      }
+    }
   }
   if (!isNonEmptyString(body.title, 200)) {
     return { valid: false, error: 'Invalid campaign title.' };
