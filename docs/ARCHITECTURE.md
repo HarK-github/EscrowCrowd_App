@@ -13,7 +13,7 @@ flowchart LR
         API["Express API + Fee Sponsor + Socket.IO"]
         Indexer["Chain Indexer (getEvents)"]
         Queue["Redis (Cursors, Donors, Rate Limits, BullMQ)"]
-        IPFS["Pinata / IPFS (Public CIDs)"]
+        IPFS["IPFS via Kubo RPC API (Public CIDs)"]
     end
 
     subgraph Agents["Autonomous Agents (agent/, JS)"]
@@ -203,7 +203,7 @@ A milestone left in `Pending`, `Rejected` or `Vetoed` past its `due`, or `Vetoed
    2. **detects the type from the first bytes, ignoring the `Content-Type` header**: `%PDF-` → PDF, `89 50 4E 47 0D 0A 1A 0A` → PNG, `FF D8 FF` → JPEG; anything else is rejected
    3. rate-limits per IP (Redis `INCR` + expiry)
    4. computes `sha256` with Node `crypto`
-   5. uploads to Pinata (`pinFileToIPFS`, using the built-in `fetch` + `FormData`)
+   5. uploads to IPFS via the Kubo RPC API (local Kubo in dev; any Kubo-compatible RPC endpoint in production: `POST /api/v0/add?cid-version=1&pin=true` using built-in `fetch` + `FormData`, multipart field `"file"`)
    6. returns `{ cid, sha256, mime }`
 3. The creator ties each file to a checklist item and clicks Submit. `POST /api/upload/manifest`:
    - **validates** the body: max 50 KB, exactly the fields below, 1–10 files, every `cid` a CID string, every `sha256` 64 hex characters, `mime` one of the three allowed
@@ -217,7 +217,7 @@ A milestone left in `Pending`, `Rejected` or `Vetoed` past its `due`, or `Vetoed
 
 **Anyone can check:** read `evidence_cid` on-chain, then open the manifest and the files from any IPFS gateway. The CIDs guarantee the content is exactly what was submitted.
 
-Uploads aren't tied to a wallet. An upload means nothing until the creator signs `submit_milestone` with its CID, so no login is needed. `shortcut: unauthenticated uploads cost Pinata storage; if abused, require a signed nonce from the creator's wallet.`
+Uploads aren't tied to a wallet. An upload means nothing until the creator signs `submit_milestone` with its CID, so no login is needed. `shortcut: unauthenticated uploads consume IPFS storage/pinning quota; if abused, require a signed nonce from the creator's wallet.`
 
 ---
 
@@ -299,8 +299,8 @@ New Socket.IO events: `campaign_finalized`, `milestone_submitted`, `verdict_post
 ## 8. Configuration (new env vars)
 
 ```
-PINATA_JWT=                 # IPFS uploads
-IPFS_GATEWAY_URL=           # for fetching (any public gateway works)
+IPFS_API_URL=               # Kubo RPC API (e.g. http://127.0.0.1:5001)
+IPFS_GATEWAY_URL=           # gateway URL (e.g. http://127.0.0.1:8080/ipfs)
 VERIFIER_SECRET_KEY=S...    # only ever used to sign attest(); fees paid by the sponsor
 LLM_API_KEY=  LLM_MODEL=
 FACTORY_CONTRACT_ID=
