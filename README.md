@@ -75,6 +75,14 @@ EscrowCrowd includes an integrated **Contract Transparency Panel** directly in t
 | **Crowdfund Escrow Contract** | `CANOYAM53C5Q6DNECYVNIQAQN5VI4GMWRXPGQ6CDTHNZBWPBAJ3A7AYA` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CANOYAM53C5Q6DNECYVNIQAQN5VI4GMWRXPGQ6CDTHNZBWPBAJ3A7AYA) |
 | **Deployment Transaction** | `93e4b3b2fc78ef5bfd1bf4cd31364c0f1c1cf63cb3164767c9c547780957168a` | [View Deployment Tx](https://stellar.expert/explorer/testnet/tx/93e4b3b2fc78ef5bfd1bf4cd31364c0f1c1cf63cb3164767c9c547780957168a) |
 
+### Testnet deployment (Phase 1)
+
+| Artifact | Value | Explorer Link |
+|---|---|---|
+| **ProjectFactory Contract** | `CB7IL2VZYRPTFF5QPKIS6RP6FG7U2GX64JFRDTVUJGVJ5673NCD2KB6R` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CB7IL2VZYRPTFF5QPKIS6RP6FG7U2GX64JFRDTVUJGVJ5673NCD2KB6R) |
+| **Crowdfund WASM Hash** | `da8a0e8ef6c5b0c17bdcbbf7b3fa309d40741458bf32f962bd68397a8a0fdf4f` | — |
+| **Demo Campaign (via Factory)** | `CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD) |
+
 ---
 
 ### 1. Contract Registry (`ProjectFactory`)
