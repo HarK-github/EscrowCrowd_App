@@ -7,18 +7,17 @@ import {
   scValToNative,
   Account,
   Keypair,
-  Address,
-  Operation,
+  xdr,
 } from '@stellar/stellar-sdk';
 import { StellarWalletsKit } from '@creit.tech/stellar-wallets-kit';
-import { 
-  NETWORK_PASSPHRASE, 
-  rpcServer, 
-  server, 
-  CROWDFUND_WASM_HASH,
-  REWARD_BADGE_CONTRACT_ID,
+import {
+  NETWORK_PASSPHRASE,
+  rpcServer,
+  server,
   TESTNET_NATIVE_SAC,
   FACTORY_CONTRACT_ID,
+  BACKEND_URL,
+  getIpfsViewUrl,
 } from '../config';
 
 export type TxStatus = 'idle' | 'preparing' | 'signing' | 'confirming' | 'success' | 'error';
@@ -30,6 +29,36 @@ export interface CampaignState {
   status: string;
   token: string;
   totalRaised: number;
+  released?: number;
+  phase?: number;
+  milestoneCount?: number;
+  vetoWindowSecs?: number;
+  metaCid?: string;
+}
+
+export interface MilestoneItem {
+  idx: number;
+  amountBps: number;
+  due: number;
+  status: number; // 0:Pending, 1:Submitted, 2:Rejected, 3:Approved, 4:Vetoed, 5:Released
+  evidenceCid: string | null;
+  reportCid: string | null;
+  reviewDeadline: number;
+  windowEnd: number;
+  round: number;
+  vetoWeight: number; // in XLM
+  resubmitsAfterVeto: number;
+}
+
+export interface CampaignMetadataJson {
+  title: string;
+  description: string;
+  milestones: Array<{
+    title: string;
+    amount_bps: number;
+    due: number;
+    checklist: string[];
+  }>;
 }
 
 export interface DonationEvent {
@@ -39,13 +68,33 @@ export interface DonationEvent {
   timestamp: string;
 }
 
-export const dummyAccount = (): Account => new Account(Keypair.random().publicKey(), '0');
+export interface CampaignSummary {
+  address: string;
+  creator: string;
+  title: string;
+  metaCid: string;
+  milestoneCount: number;
+  createdAt: number;
+}
 
-export const generateSalt = (): Uint8Array => {
-  const arr = new Uint8Array(32);
-  crypto.getRandomValues(arr);
-  return arr;
+export const PHASE_LABELS: Record<number, string> = {
+  0: 'Funding',
+  1: 'Active',
+  2: 'Completed',
+  3: 'Cancelled',
+  4: 'Failed',
 };
+
+export const MS_STATUS_LABELS: Record<number, string> = {
+  0: 'Pending',
+  1: 'Submitted',
+  2: 'Rejected',
+  3: 'Approved',
+  4: 'Vetoed',
+  5: 'Released',
+};
+
+export const dummyAccount = (): Account => new Account(Keypair.random().publicKey(), '0');
 
 export const pollTransactionConfirmation = async (
   rpcSrv: typeof rpcServer,
@@ -64,6 +113,23 @@ export const pollTransactionConfirmation = async (
   }
 };
 
+function mapPhaseToStatus(phase: number): string {
+  switch (phase) {
+    case 0:
+      return 'active'; // Funding open
+    case 1:
+      return 'milestones'; // Active milestone execution
+    case 2:
+      return 'completed';
+    case 3:
+      return 'cancelled';
+    case 4:
+      return 'failed';
+    default:
+      return 'active';
+  }
+}
+
 export const fetchCampaignStateData = async (contractId: string): Promise<CampaignState | null> => {
   try {
     const contract = new Contract(contractId);
@@ -81,21 +147,123 @@ export const fetchCampaignStateData = async (contractId: string): Promise<Campai
       return null;
     }
     if (rpc.Api.isSimulationSuccess(response)) {
-      const resultVal = response.result.retval;
-      const state = scValToNative(resultVal);
+      const state = scValToNative(response.result!.retval);
+      const hasPhase = state.phase !== undefined;
+      const phaseNum = hasPhase ? Number(state.phase) : undefined;
 
       return {
         creator: state.creator,
         deadline: Number(state.deadline),
-        goal: Number(state.goal) / 10000000,
-        status: state.status,
+        goal: Number(state.goal) / 10_000_000,
+        status: hasPhase ? mapPhaseToStatus(phaseNum!) : state.status,
         token: state.token,
-        totalRaised: Number(state.total_raised) / 10000000,
+        totalRaised: Number(state.total_raised) / 10_000_000,
+        released: state.released !== undefined ? Number(state.released) / 10_000_000 : undefined,
+        phase: phaseNum,
+        milestoneCount:
+          state.milestone_count !== undefined ? Number(state.milestone_count) : undefined,
+        vetoWindowSecs:
+          state.veto_window_secs !== undefined ? Number(state.veto_window_secs) : undefined,
+        metaCid: state.meta_cid,
       };
     }
     return null;
   } catch (e) {
     console.error('Failed to fetch campaign state:', e);
+    return null;
+  }
+};
+
+export const fetchCampaignMilestones = async (
+  contractId: string,
+  count: number
+): Promise<MilestoneItem[]> => {
+  const items: MilestoneItem[] = [];
+  let contract: Contract;
+  try {
+    contract = new Contract(contractId);
+  } catch {
+    return items;
+  }
+
+  for (let idx = 0; idx < count; idx++) {
+    try {
+      const stateTx = new TransactionBuilder(dummyAccount(), {
+        fee: '100',
+        networkPassphrase: NETWORK_PASSPHRASE,
+      })
+        .addOperation(contract.call('get_milestone', nativeToScVal(idx, { type: 'u32' })))
+        .setTimeout(30)
+        .build();
+
+      const specTx = new TransactionBuilder(dummyAccount(), {
+        fee: '100',
+        networkPassphrase: NETWORK_PASSPHRASE,
+      })
+        .addOperation(contract.call('get_milestone_spec', nativeToScVal(idx, { type: 'u32' })))
+        .setTimeout(30)
+        .build();
+
+      const [stateRes, specRes] = await Promise.all([
+        rpcServer.simulateTransaction(stateTx),
+        rpcServer.simulateTransaction(specTx),
+      ]);
+
+      if (rpc.Api.isSimulationSuccess(stateRes) && rpc.Api.isSimulationSuccess(specRes)) {
+        const ms = scValToNative(stateRes.result!.retval);
+        const spec = scValToNative(specRes.result!.retval);
+        items.push({
+          idx,
+          amountBps: Number(spec.amount_bps),
+          due: Number(spec.due),
+          status: Number(ms.status),
+          evidenceCid: ms.evidence_cid ?? null,
+          reportCid: ms.report_cid ?? null,
+          reviewDeadline: Number(ms.review_deadline),
+          windowEnd: Number(ms.window_end),
+          round: Number(ms.round),
+          vetoWeight: Number(ms.veto_weight) / 10_000_000,
+          resubmitsAfterVeto: Number(ms.resubmits_after_veto),
+        });
+      }
+    } catch (err) {
+      console.error(`Failed to fetch milestone ${idx}:`, err);
+    }
+  }
+
+  return items;
+};
+
+export const fetchDonorContribution = async (contractId: string, donor: string): Promise<number> => {
+  if (!donor) return 0;
+  try {
+    const contract = new Contract(contractId);
+    const tx = new TransactionBuilder(dummyAccount(), {
+      fee: '100',
+      networkPassphrase: NETWORK_PASSPHRASE,
+    })
+      .addOperation(contract.call('get_donation', nativeToScVal(donor, { type: 'address' })))
+      .setTimeout(30)
+      .build();
+    const res = await rpcServer.simulateTransaction(tx);
+    if (rpc.Api.isSimulationSuccess(res)) {
+      return Number(scValToNative(res.result!.retval)) / 10_000_000;
+    }
+    return 0;
+  } catch {
+    return 0;
+  }
+};
+
+export const fetchCampaignMetadataJson = async (
+  metaCid?: string
+): Promise<CampaignMetadataJson | null> => {
+  if (!metaCid) return null;
+  try {
+    const res = await fetch(getIpfsViewUrl(metaCid));
+    if (!res.ok) return null;
+    return (await res.json()) as CampaignMetadataJson;
+  } catch {
     return null;
   }
 };
@@ -113,9 +281,8 @@ export const fetchContractBalance = async (contractId: string): Promise<number> 
 
     const response = await rpcServer.simulateTransaction(tx);
     if (rpc.Api.isSimulationSuccess(response)) {
-      const resultVal = response.result.retval;
-      const balanceStroops = scValToNative(resultVal);
-      return Number(balanceStroops) / 10000000;
+      const balanceStroops = scValToNative(response.result!.retval);
+      return Number(balanceStroops) / 10_000_000;
     }
     return 0;
   } catch (e) {
@@ -131,12 +298,7 @@ export const fetchRecentEventsData = async (
   try {
     const eventsRes = await rpcServer.getEvents({
       startLedger,
-      filters: [
-        {
-          type: 'contract',
-          contractIds: [contractId],
-        },
-      ],
+      filters: [{ type: 'contract', contractIds: [contractId] }],
       limit: 100,
     });
 
@@ -149,7 +311,7 @@ export const fetchRecentEventsData = async (
             if (topic0 === 'donate') {
               const donor = scValToNative(e.topic[1]);
               const amountStroops = scValToNative(e.value);
-              const amount = Number(amountStroops) / 10000000;
+              const amount = Number(amountStroops) / 10_000_000;
               return {
                 id: e.txHash,
                 donor: donor.toString(),
@@ -164,10 +326,7 @@ export const fetchRecentEventsData = async (
         })
         .filter(Boolean) as DonationEvent[];
 
-      return {
-        events: parsedEvents,
-        latestLedger: eventsRes.latestLedger,
-      };
+      return { events: parsedEvents, latestLedger: eventsRes.latestLedger };
     }
     return { events: [] };
   } catch (e) {
@@ -176,24 +335,18 @@ export const fetchRecentEventsData = async (
   }
 };
 
-export function hexToBytes(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
-
 /**
- * Universal helper to build, simulate, sign, and submit a Soroban transaction.
+ * Universal helper to build, simulate, sign, and submit a Soroban transaction
+ * (optionally via the backend fee sponsor).
  */
 export async function submitTransaction(
   pubKey: string,
-  operation: any,
+  operation: xdr.Operation,
   options?: {
     fee?: string;
     timeout?: number;
     pollAttempts?: number;
+    useSponsor?: boolean;
     onStatusChange?: (msg: string) => void;
   }
 ): Promise<{ txHash: string; simResult: any }> {
@@ -204,15 +357,12 @@ export async function submitTransaction(
     networkPassphrase: NETWORK_PASSPHRASE,
   })
     .addOperation(operation)
-    .setTimeout(options?.timeout || 30)
+    .setTimeout(options?.useSponsor ? 4 * 60 : options?.timeout || 60)
     .build();
 
   const simRes = await rpcServer.simulateTransaction(transaction);
 
   if (rpc.Api.isSimulationError(simRes)) {
-    if (typeof simRes.error === 'string' && simRes.error.includes('WasmIdNotFound')) {
-      throw new Error('Deployment is temporarily unavailable (Testnet Reset). Please contact the developer.');
-    }
     throw new Error(
       typeof simRes.error === 'string' ? simRes.error : JSON.stringify(simRes.error)
     );
@@ -225,13 +375,29 @@ export async function submitTransaction(
   transaction = rpc.assembleTransaction(transaction, simRes).build();
 
   if (onStatusChange) onStatusChange('Please sign in your wallet...');
-  const xdr = transaction.toXdr();
-  const signResponse = await StellarWalletsKit.signTransaction(xdr, {
+  const signResponse = await StellarWalletsKit.signTransaction(transaction.toXdr(), {
     networkPassphrase: NETWORK_PASSPHRASE,
   });
 
   if (!signResponse?.signedTxXdr) {
     throw new Error('Failed to sign transaction or transaction was rejected by user.');
+  }
+
+  if (options?.useSponsor && BACKEND_URL) {
+    if (onStatusChange) onStatusChange('Submitting via gas sponsor...');
+    const relayRes = await fetch(`${BACKEND_URL}/api/sponsor-tx`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ innerTxXdr: signResponse.signedTxXdr, userAddress: pubKey }),
+    });
+    const relayData = await relayRes.json();
+    if (!relayRes.ok) {
+      const err: any = new Error(relayData.error || 'Sponsorship failed.');
+      err.fallback = relayData.fallback ?? false;
+      err.status = relayRes.status;
+      throw err;
+    }
+    return { txHash: relayData.txHash as string, simResult: simRes.result?.retval };
   }
 
   if (onStatusChange) onStatusChange('Submitting to network...');
@@ -243,7 +409,7 @@ export async function submitTransaction(
   }
 
   if (onStatusChange) onStatusChange('Waiting for network confirmation...');
-  await pollTransactionConfirmation(rpcServer, sendRes.hash, options?.pollAttempts || 15);
+  await pollTransactionConfirmation(rpcServer, sendRes.hash, options?.pollAttempts || 20);
 
   return { txHash: sendRes.hash, simResult: simRes.result?.retval };
 }
@@ -251,190 +417,329 @@ export async function submitTransaction(
 export const useCrowdfundingContract = (activeContractId: string) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const executeTransaction = (
-    pubKey: string,
-    operation: any,
-    onStatusChange?: (msg: string) => void
-  ) => submitTransaction(pubKey, operation, { onStatusChange });
-
-  /**
-   * Submits a donation transaction to the active Crowdfunding contract.
-   */
-  const donate = useCallback(
+  const runOp = useCallback(
     async (
       pubKey: string,
-      amountStr: string,
+      operation: xdr.Operation,
+      useSponsor = false,
       onStatusChange?: (msg: string) => void
-    ): Promise<string> => {
-      const parsedAmount = parseFloat(amountStr);
-      if (isNaN(parsedAmount) || parsedAmount <= 0) {
-        throw new Error('Donation amount must be greater than 0 XLM.');
-      }
-
+    ) => {
       setIsSubmitting(true);
       try {
-        if (onStatusChange) onStatusChange('Preparing transaction...');
-        const contract = new Contract(activeContractId);
-        const amountStroops = Math.floor(parsedAmount * 10000000).toString();
-
-        const operation = contract.call(
-          'donate',
-          nativeToScVal(pubKey, { type: 'address' }),
-          nativeToScVal(amountStroops, { type: 'i128' })
-        );
-
-        const { txHash } = await executeTransaction(pubKey, operation, onStatusChange);
+        const { txHash } = await submitTransaction(pubKey, operation, {
+          useSponsor,
+          onStatusChange,
+        });
         return txHash;
       } finally {
         setIsSubmitting(false);
       }
     },
-    [activeContractId]
+    []
   );
 
-  /**
-   * Gasless donation: builds and signs the inner Soroban transaction as the user,
-   * then hands the signed XDR to the backend relayer to wrap in a FeeBumpTransaction.
-   * The user still signs with their wallet (they remain the inner source account and
-   * their source-account auth covers require_auth(donor) in the contract).
-   * Only the fee is sponsored — the donated XLM must exist in the user's account.
-   *
-   * Returns txHash on success. Throws on validation or network failure.
-   */
-  const donateGasless = useCallback(
-    async (
-      pubKey: string,
-      amountStr: string,
-      onStatusChange?: (msg: string) => void
-    ): Promise<string> => {
+  const donate = useCallback(
+    async (pubKey: string, amountStr: string, onStatusChange?: (msg: string) => void) => {
       const parsedAmount = parseFloat(amountStr);
       if (isNaN(parsedAmount) || parsedAmount <= 0) {
         throw new Error('Donation amount must be greater than 0 XLM.');
       }
+      if (onStatusChange) onStatusChange('Preparing transaction...');
+      const contract = new Contract(activeContractId);
+      const amountStroops = Math.floor(parsedAmount * 10_000_000).toString();
+      const operation = contract.call(
+        'donate',
+        nativeToScVal(pubKey, { type: 'address' }),
+        nativeToScVal(amountStroops, { type: 'i128' })
+      );
+      return runOp(pubKey, operation, false, onStatusChange);
+    },
+    [activeContractId, runOp]
+  );
 
-      setIsSubmitting(true);
+  const donateGasless = useCallback(
+    async (pubKey: string, amountStr: string, onStatusChange?: (msg: string) => void) => {
+      const parsedAmount = parseFloat(amountStr);
+      if (isNaN(parsedAmount) || parsedAmount <= 0) {
+        throw new Error('Donation amount must be greater than 0 XLM.');
+      }
+      if (!BACKEND_URL) throw new Error('Backend URL not configured (VITE_BACKEND_URL).');
+      if (onStatusChange) onStatusChange('Preparing transaction...');
+      const contract = new Contract(activeContractId);
+      const amountStroops = Math.floor(parsedAmount * 10_000_000).toString();
+      const operation = contract.call(
+        'donate',
+        nativeToScVal(pubKey, { type: 'address' }),
+        nativeToScVal(amountStroops, { type: 'i128' })
+      );
+      return runOp(pubKey, operation, true, onStatusChange);
+    },
+    [activeContractId, runOp]
+  );
+
+  const finalizeCampaign = useCallback(
+    (pubKey: string, useSponsor = false, onStatusChange?: (msg: string) => void) => {
+      const contract = new Contract(activeContractId);
+      return runOp(pubKey, contract.call('finalize'), useSponsor, onStatusChange);
+    },
+    [activeContractId, runOp]
+  );
+
+  const submitMilestone = useCallback(
+    (
+      pubKey: string,
+      idx: number,
+      evidenceCid: string,
+      useSponsor = false,
+      onStatusChange?: (msg: string) => void
+    ) => {
+      const contract = new Contract(activeContractId);
+      const op = contract.call(
+        'submit_milestone',
+        nativeToScVal(pubKey, { type: 'address' }),
+        nativeToScVal(idx, { type: 'u32' }),
+        nativeToScVal(evidenceCid, { type: 'string' })
+      );
+      return runOp(pubKey, op, useSponsor, onStatusChange);
+    },
+    [activeContractId, runOp]
+  );
+
+  const vetoMilestone = useCallback(
+    (pubKey: string, idx: number, useSponsor = false, onStatusChange?: (msg: string) => void) => {
+      const contract = new Contract(activeContractId);
+      const op = contract.call(
+        'veto',
+        nativeToScVal(pubKey, { type: 'address' }),
+        nativeToScVal(idx, { type: 'u32' })
+      );
+      return runOp(pubKey, op, useSponsor, onStatusChange);
+    },
+    [activeContractId, runOp]
+  );
+
+  const releaseMilestone = useCallback(
+    (pubKey: string, idx: number, useSponsor = false, onStatusChange?: (msg: string) => void) => {
+      const contract = new Contract(activeContractId);
+      const op = contract.call('release', nativeToScVal(idx, { type: 'u32' }));
+      return runOp(pubKey, op, useSponsor, onStatusChange);
+    },
+    [activeContractId, runOp]
+  );
+
+  const claimRefund = useCallback(
+    (pubKey: string, useSponsor = false, onStatusChange?: (msg: string) => void) => {
+      const contract = new Contract(activeContractId);
+      const op = contract.call('refund', nativeToScVal(pubKey, { type: 'address' }));
+      return runOp(pubKey, op, useSponsor, onStatusChange);
+    },
+    [activeContractId, runOp]
+  );
+
+  const withdraw = useCallback(
+    async (pubKey: string, onStatusChange?: (msg: string) => void) => {
+      const contract = new Contract(activeContractId);
+      const op = contract.call('withdraw', nativeToScVal(pubKey, { type: 'address' }));
+      return runOp(pubKey, op, false, onStatusChange);
+    },
+    [activeContractId, runOp]
+  );
+
+  return {
+    donate,
+    donateGasless,
+    finalizeCampaign,
+    submitMilestone,
+    vetoMilestone,
+    releaseMilestone,
+    claimRefund,
+    withdraw,
+    isSubmitting,
+    fetchCampaignState: fetchCampaignStateData,
+    fetchContractBalance,
+    fetchRecentEvents: fetchRecentEventsData,
+  };
+};
+
+export interface CreateCampaignParams {
+  title: string;
+  description: string;
+  goalXlm: number;
+  durationMinutes: number;
+  vetoWindowSecs: number;
+  verifierAddress: string;
+  milestones: Array<{
+    title: string;
+    amountBps: number;
+    dueOffsetMinutes: number;
+    checklist: string[];
+  }>;
+}
+
+export function useFactoryContract() {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const fetchAllCampaigns = useCallback(
+    async (offset: number = 0, limit: number = 100): Promise<string[]> => {
       try {
-        if (onStatusChange) onStatusChange('Preparing transaction...');
-        const contract = new Contract(activeContractId);
-        const amountStroops = Math.floor(parsedAmount * 10000000).toString();
-        const operation = contract.call(
-          'donate',
-          nativeToScVal(pubKey, { type: 'address' }),
-          nativeToScVal(amountStroops, { type: 'i128' })
-        );
-
-        // Build, simulate, and assemble — identical to executeTransaction() up to signing
-        const sourceAccount = await server.loadAccount(pubKey);
-        let transaction = new TransactionBuilder(sourceAccount, {
+        const contract = new Contract(FACTORY_CONTRACT_ID);
+        const tx = new TransactionBuilder(dummyAccount(), {
           fee: '100',
           networkPassphrase: NETWORK_PASSPHRASE,
         })
-          .addOperation(operation)
-          // Short time bound required by the backend validator (max 5 minutes)
-          .setTimeout(4 * 60)
+          .addOperation(
+            contract.call(
+              'get_all_campaigns',
+              nativeToScVal(offset, { type: 'u32' }),
+              nativeToScVal(limit, { type: 'u32' })
+            )
+          )
+          .setTimeout(30)
           .build();
 
-        const simRes = await rpcServer.simulateTransaction(transaction);
-        if (rpc.Api.isSimulationError(simRes)) {
-          throw new Error(
-            typeof simRes.error === 'string' ? simRes.error : JSON.stringify(simRes.error)
-          );
+        const response = await rpcServer.simulateTransaction(tx);
+        if (rpc.Api.isSimulationSuccess(response)) {
+          return scValToNative(response.result!.retval) as string[];
         }
-        if (!rpc.Api.isSimulationSuccess(simRes)) {
-          throw new Error('Transaction simulation failed.');
-        }
-
-        transaction = rpc.assembleTransaction(transaction, simRes).build();
-
-        // User signs as the inner source account.
-        // They will NOT pay the fee — the sponsor's fee-bump covers it.
-        if (onStatusChange) onStatusChange('Please sign in your wallet...');
-        const signResponse = await StellarWalletsKit.signTransaction(transaction.toXdr(), {
-          networkPassphrase: NETWORK_PASSPHRASE,
-        });
-        if (!signResponse?.signedTxXdr) {
-          throw new Error('Transaction signing was rejected or cancelled.');
-        }
-
-        // Send signed XDR to the backend relayer
-        if (onStatusChange) onStatusChange('Submitting via gas sponsor...');
-        const backendUrl = import.meta.env.VITE_BACKEND_URL;
-        if (!backendUrl) throw new Error('Backend URL not configured (VITE_BACKEND_URL).');
-
-        const relayRes = await fetch(`${backendUrl}/api/sponsor-tx`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ innerTxXdr: signResponse.signedTxXdr, userAddress: pubKey }),
-        });
-
-        const relayData = await relayRes.json();
-        if (!relayRes.ok) {
-          // Propagate fallback flag so DashboardPage can retry as normal donation
-          const err: any = new Error(relayData.error || 'Sponsorship failed.');
-          err.fallback = relayData.fallback ?? false;
-          err.status = relayRes.status;
-          throw err;
-        }
-
-        return relayData.txHash as string;
-      } finally {
-        setIsSubmitting(false);
+        return [];
+      } catch (e) {
+        console.error('Failed to fetch campaigns from registry:', e);
+        return [];
       }
     },
-    [activeContractId]
+    []
   );
 
-  /**
-   * Withdraws funds from the campaign to the creator.
-   */
-  const withdraw = useCallback(
-    async (
-      pubKey: string,
-      onStatusChange?: (msg: string) => void
-    ): Promise<string> => {
-      setIsSubmitting(true);
+  const fetchCampaignMetadata = useCallback(
+    async (address: string): Promise<CampaignSummary | null> => {
       try {
-        if (onStatusChange) onStatusChange('Preparing withdrawal...');
-        const contract = new Contract(activeContractId);
+        const contract = new Contract(FACTORY_CONTRACT_ID);
+        const tx = new TransactionBuilder(dummyAccount(), {
+          fee: '100',
+          networkPassphrase: NETWORK_PASSPHRASE,
+        })
+          .addOperation(
+            contract.call('get_campaign_metadata', nativeToScVal(address, { type: 'address' }))
+          )
+          .setTimeout(30)
+          .build();
 
-        const operation = contract.call(
-          'withdraw',
-          nativeToScVal(pubKey, { type: 'address' })
-        );
-
-        const { txHash } = await executeTransaction(pubKey, operation, onStatusChange);
-        return txHash;
-      } finally {
-        setIsSubmitting(false);
+        const response = await rpcServer.simulateTransaction(tx);
+        if (rpc.Api.isSimulationSuccess(response)) {
+          const result = scValToNative(response.result!.retval);
+          const metaCid = result.meta_cid || '';
+          let title = result.title || '';
+          if (!title && metaCid) {
+            const metaJson = await fetchCampaignMetadataJson(metaCid);
+            if (metaJson?.title) title = metaJson.title;
+          }
+          if (!title) {
+            title = `Campaign ${address.slice(0, 6)}...`;
+          }
+          return {
+            address,
+            creator: result.creator,
+            title,
+            metaCid,
+            milestoneCount: Number(result.milestone_count || 0),
+            createdAt: Number(result.created_at) * 1000,
+          };
+        }
+        return null;
+      } catch (e) {
+        console.error(`Failed to fetch metadata for ${address}:`, e);
+        return null;
       }
     },
-    [activeContractId]
+    []
   );
 
-  /**
-   * Deploys a new Crowdfund contract and initializes it with the given parameters.
-   */
-  const deployAndCreateCampaign = useCallback(
+  const createCampaign = useCallback(
     async (
       pubKey: string,
-      params: { title: string; goalXlm: number; durationMinutes: number },
+      params: CreateCampaignParams,
       onStatusChange?: (status: string) => void
     ): Promise<string> => {
       setIsSubmitting(true);
       try {
         const goalStroops = BigInt(Math.floor(params.goalXlm * 10_000_000));
-        const currentTimestampSec = Math.floor(Date.now() / 1000);
-        const deadlineSec = currentTimestampSec + (params.durationMinutes * 60);
+        const nowSec = Math.floor(Date.now() / 1000);
+        const deadlineSec = nowSec + Math.max(30, params.durationMinutes * 60);
 
-        return await deployAndInitCrowdfund(
-          pubKey,
-          {
-            token: TESTNET_NATIVE_SAC,
-            goal: goalStroops,
-            deadline: deadlineSec,
-          },
-          onStatusChange
+        let runningDue = deadlineSec;
+        const milestoneSpecs = params.milestones.map((m) => {
+          runningDue += Math.max(60, m.dueOffsetMinutes * 60);
+          return {
+            title: m.title,
+            amount_bps: m.amountBps,
+            due: runningDue,
+            checklist: m.checklist,
+          };
+        });
+
+        let metaCid = 'bafybeiphase2localmeta0000000000000000000000000000000000001';
+        if (BACKEND_URL) {
+          if (onStatusChange) onStatusChange('Pinning campaign checklist to IPFS...');
+          const res = await fetch(`${BACKEND_URL}/api/upload/manifest`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: params.title,
+              description: params.description,
+              milestones: milestoneSpecs,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || 'Failed to pin campaign metadata.');
+          }
+          metaCid = data.cid;
+        }
+
+        if (onStatusChange) onStatusChange('Deploying & registering via Factory...');
+        const factory = new Contract(FACTORY_CONTRACT_ID);
+
+        const milestonesScVal = xdr.ScVal.scvVec(
+          milestoneSpecs.map((m) =>
+            xdr.ScVal.scvMap([
+              new xdr.ScMapEntry({
+                key: xdr.ScVal.scvSymbol('amount_bps'),
+                val: nativeToScVal(m.amount_bps, { type: 'u32' }),
+              }),
+              new xdr.ScMapEntry({
+                key: xdr.ScVal.scvSymbol('due'),
+                val: nativeToScVal(m.due, { type: 'u64' }),
+              }),
+            ])
+          )
         );
+
+        const verifiersScVal = xdr.ScVal.scvVec([
+          nativeToScVal(params.verifierAddress, { type: 'address' }),
+        ]);
+
+        const op = factory.call(
+          'create_campaign',
+          nativeToScVal(pubKey, { type: 'address' }),
+          nativeToScVal(TESTNET_NATIVE_SAC, { type: 'address' }),
+          nativeToScVal(goalStroops, { type: 'i128' }),
+          nativeToScVal(deadlineSec, { type: 'u64' }),
+          milestonesScVal,
+          verifiersScVal,
+          nativeToScVal(params.vetoWindowSecs, { type: 'u64' }),
+          nativeToScVal(metaCid, { type: 'string' })
+        );
+
+        const { simResult } = await submitTransaction(pubKey, op, {
+          fee: '1000000',
+          timeout: 120,
+          pollAttempts: 30,
+          onStatusChange,
+        });
+
+        const contractId = scValToNative(simResult) as string;
+        if (!contractId) throw new Error('Factory did not return deployed contract ID');
+        return contractId;
       } finally {
         setIsSubmitting(false);
       }
@@ -443,194 +748,9 @@ export const useCrowdfundingContract = (activeContractId: string) => {
   );
 
   return {
-    donate,
-    donateGasless,
-    withdraw,
-    deployAndCreateCampaign,
-    isSubmitting,
-    fetchCampaignState: fetchCampaignStateData,
-    fetchContractBalance,
-    fetchRecentEvents: fetchRecentEventsData,
-  };
-};
-
-/**
- * Standalone: deploy a Crowdfund contract and initialize it.
- * Returns the new contract ID. Used by useFactoryContract.
- */
-export async function deployAndInitCrowdfund(
-  pubKey: string,
-  params: { token: string; goal: bigint; deadline: number },
-  onStatusChange?: (msg: string) => void
-): Promise<string> {
-  const txOpts = { fee: '1000000', timeout: 120, pollAttempts: 30, onStatusChange };
-
-  // 1. Deploy contract
-  if (onStatusChange) onStatusChange('Deploying campaign contract...');
-  const createOp = Operation.createCustomContract({
-    address: new Address(pubKey),
-    wasmHash: hexToBytes(CROWDFUND_WASM_HASH),
-    salt: generateSalt(),
-  });
-  const { simResult: retval } = await submitTransaction(pubKey, createOp, txOpts);
-  const contractId: string = scValToNative(retval);
-  if (!contractId) throw new Error('Failed to parse deployed contract ID');
-
-  // 2. Initialize campaign
-  if (onStatusChange) onStatusChange('Initializing campaign...');
-  const contract = new Contract(contractId);
-  await submitTransaction(
-    pubKey,
-    contract.call(
-      'create_campaign',
-      nativeToScVal(pubKey, { type: 'address' }),
-      nativeToScVal(params.token, { type: 'address' }),
-      nativeToScVal(params.goal, { type: 'i128' }),
-      nativeToScVal(params.deadline, { type: 'u64' })
-    ),
-    txOpts
-  );
-
-  // 3. Link badge contract
-  if (onStatusChange) onStatusChange('Linking reward badge...');
-  await submitTransaction(
-    pubKey,
-    contract.call(
-      'set_badge_contract',
-      nativeToScVal(pubKey, { type: 'address' }),
-      nativeToScVal(REWARD_BADGE_CONTRACT_ID, { type: 'address' })
-    ),
-    txOpts
-  );
-
-  return contractId;
-}
-
-export interface CampaignSummary {
-  address: string;
-  creator: string;
-  title: string;
-  createdAt: number;
-}
-
-export function useFactoryContract() {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const fetchAllCampaigns = useCallback(async (offset: number = 0, limit: number = 100): Promise<string[]> => {
-    try {
-      const contract = new Contract(FACTORY_CONTRACT_ID);
-      const tx = new TransactionBuilder(dummyAccount(), {
-        fee: '100',
-        networkPassphrase: NETWORK_PASSPHRASE,
-      })
-        .addOperation(
-          contract.call(
-            'get_all_campaigns', 
-            nativeToScVal(offset, { type: 'u32' }), 
-            nativeToScVal(limit, { type: 'u32' })
-          )
-        )
-        .setTimeout(30)
-        .build();
-
-      const response = await rpcServer.simulateTransaction(tx);
-      if (rpc.Api.isSimulationSuccess(response)) {
-        return scValToNative(response.result.retval) as string[];
-      }
-      return [];
-    } catch (e) {
-      console.error('Failed to fetch campaigns from registry:', e);
-      return [];
-    }
-  }, []);
-
-  const fetchCampaignMetadata = useCallback(async (address: string): Promise<CampaignSummary | null> => {
-    try {
-      const contract = new Contract(FACTORY_CONTRACT_ID);
-      const tx = new TransactionBuilder(dummyAccount(), {
-        fee: '100',
-        networkPassphrase: NETWORK_PASSPHRASE,
-      })
-        .addOperation(
-          contract.call(
-            'get_campaign_metadata', 
-            nativeToScVal(address, { type: 'address' })
-          )
-        )
-        .setTimeout(30)
-        .build();
-
-      const response = await rpcServer.simulateTransaction(tx);
-      if (rpc.Api.isSimulationSuccess(response)) {
-        const result = scValToNative(response.result.retval);
-        return {
-          address,
-          creator: result.creator,
-          title: result.title,
-          createdAt: Number(result.created_at) * 1000,
-        };
-      }
-      return null;
-    } catch (e) {
-      console.error(`Failed to fetch metadata for ${address}:`, e);
-      return null;
-    }
-  }, []);
-
-  const createCampaign = useCallback(async (
-    pubKey: string,
-    params: { title: string; goalXlm: number; durationMinutes: number },
-    onStatusChange?: (status: string) => void
-  ): Promise<string> => {
-    setIsSubmitting(true);
-    try {
-      const goalStroops = BigInt(Math.floor(params.goalXlm * 10_000_000));
-      const currentTimestampSec = Math.floor(Date.now() / 1000);
-      const deadlineSec = currentTimestampSec + (params.durationMinutes * 60);
-
-      // Step 1: Deploy the CrowdfundContract (user signs + submits)
-      if (onStatusChange) onStatusChange('Step 1/2: Deploying campaign contract...');
-      const contractId = await deployAndInitCrowdfund(
-        pubKey,
-        {
-          token: TESTNET_NATIVE_SAC,
-          goal: goalStroops,
-          deadline: deadlineSec,
-        },
-        onStatusChange
-      );
-
-      // Step 2: Register in the Registry (user signs + submits)
-      if (onStatusChange) onStatusChange('Step 2/2: Registering in global registry...');
-      const registryContract = new Contract(FACTORY_CONTRACT_ID);
-      const regOp = registryContract.call(
-        'register_campaign',
-        nativeToScVal(pubKey, { type: 'address' }),
-        nativeToScVal(contractId, { type: 'address' }),
-        nativeToScVal(params.title, { type: 'string' })
-      );
-
-      await submitTransaction(pubKey, regOp, {
-        fee: '1000000',
-        timeout: 120,
-        pollAttempts: 30,
-        onStatusChange,
-      });
-
-      return contractId;
-
-    } catch (e: any) {
-      console.error(e);
-      throw new Error(e.message || 'Campaign creation failed');
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, []);
-
-  return {
     fetchAllCampaigns,
     fetchCampaignMetadata,
     createCampaign,
-    isSubmitting
+    isSubmitting,
   };
 }

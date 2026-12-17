@@ -1,18 +1,27 @@
 import { Horizon, rpc } from '@stellar/stellar-sdk';
 
+export const FACTORY_CONTRACT_ID =
+  import.meta.env.VITE_FACTORY_CONTRACT_ID || 'CB7IL2VZYRPTFF5QPKIS6RP6FG7U2GX64JFRDTVUJGVJ5673NCD2KB6R';
+
 export const CROWDFUND_CONTRACT_ID =
-  import.meta.env.VITE_CONTRACT_ID || 'CANOYAM53C5Q6DNECYVNIQAQN5VI4GMWRXPGQ6CDTHNZBWPBAJ3A7AYA';
+  import.meta.env.VITE_CONTRACT_ID || 'CAH6UXB25MDGOZMXTPTCA3ABFHUMYWOKTXGXNEBF2PZNUYXJKADALTUD';
 
 export const CONTRACT_ID = CROWDFUND_CONTRACT_ID;
 
-export const REWARD_BADGE_CONTRACT_ID =
-  import.meta.env.VITE_BADGE_CONTRACT_ID || 'CB2NL3GDXGR36P53NCWXJ57XFKCVGNJAJDQCG4QMHMPEKN3PAKOAPXKM';
-
-export const FACTORY_CONTRACT_ID = 
-  import.meta.env.VITE_FACTORY_CONTRACT_ID || 'CDF5SGXM3IP3GQRN4FNK5RXRGO276L6TBJNJXPL2HY5ELFIRCDKIDJQY';
-
-export const CROWDFUND_WASM_HASH = '3d17e3aaf104333e1e449e57bd35e1ee624d71a7c3112ac601996e8cf4911b37';
 export const TESTNET_NATIVE_SAC = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
+
+export const DEFAULT_VERIFIER_ADDRESS =
+  import.meta.env.VITE_VERIFIER_ADDRESS || 'GBOG3VX3WOENLCKKZ4KAMOQN3MY4R55MDHIHZNASCHXU3Q627FMIJL7D';
+
+export const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '');
+export const IPFS_GATEWAY_URL = (
+  import.meta.env.VITE_IPFS_GATEWAY_URL || 'http://127.0.0.1:8080/ipfs'
+).replace(/\/+$/, '');
+
+export const getIpfsViewUrl = (cid: string): string =>
+  BACKEND_URL
+    ? `${BACKEND_URL}/api/ipfs/${encodeURIComponent(cid)}`
+    : `${IPFS_GATEWAY_URL}/${encodeURIComponent(cid)}`;
 
 export const NETWORK_LABEL = 'Stellar Testnet';
 export const NETWORK_PASSPHRASE =
@@ -24,10 +33,9 @@ export const RPC_URL =
 export const HORIZON_URL =
   import.meta.env.VITE_STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org';
 
-// Verified on-chain reference transactions
 export const VERIFIED_TRANSACTIONS = {
   crowdfundDeployTx: '93e4b3b2fc78ef5bfd1bf4cd31364c0f1c1cf63cb3164767c9c547780957168a',
-  crossContractBadgeTx: '515e8f8f639c581bb97a67feae84a5dae0e5045935d45df19a01be6f5f8a1da5',
+  phase1FactoryDeployTx: '0445e79b566c17b4c23c9374901d6635ff2a3cb6a9044d0d17b8da8d8551cacf',
 };
 
 export const getExplorerContractUrl = (contractId: string): string =>

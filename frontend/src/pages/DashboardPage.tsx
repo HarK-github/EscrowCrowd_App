@@ -7,6 +7,7 @@ import noLoopAnim from '../assets/noloopanim.mp4';
 import { useToast } from '../components/Toast';
 import { ContractInfoPanel } from '../components/ContractInfoPanel';
 import { Navbar } from '../components/Navbar';
+import { MilestonePanel } from '../components/MilestonePanel';
 
 export function DashboardPage() {
   const { pubKey, balance, campaign, recentDonations, fetchBalance, fetchCampaignState, addDonationEvent, appError, activeContractId } = useStellar();
@@ -498,6 +499,17 @@ export function DashboardPage() {
                 )}
               </form>
             </div>
+
+            {/* Milestone Escrow Timeline, Uploader, Veto & Refund Panel */}
+            {campaign && (campaign.milestoneCount ?? 0) > 0 && (
+              <MilestonePanel
+                contractId={activeContractId}
+                pubKey={pubKey}
+                campaign={campaign}
+                useSponsor={isGaslessMode && sponsorAvailable}
+                onRefresh={fetchCampaignState}
+              />
+            )}
 
             {/* Live Activity Feed */}
             <div className="liquid-glass rounded-2xl p-4 sm:p-6 shadow-xl backdrop-blur-xl flex flex-col h-[300px] sm:h-[350px]">

@@ -132,6 +132,28 @@ export function StellarProvider({ children }: { children: ReactNode }) {
       isSocketConnectedRef.current = false;
     });
 
+    const refreshOnMilestoneEvent = (evt: { campaignId?: string }) => {
+      const targetId = activeContractId || evt?.campaignId;
+      if (targetId && (!evt?.campaignId || evt.campaignId === targetId)) {
+        fetchCampaignStateData(targetId).then((state) => {
+          if (state) setCampaign(state);
+        });
+      }
+    };
+
+    for (const eventName of [
+      'campaign_finalized',
+      'milestone_submitted',
+      'verdict_posted',
+      'review_expired',
+      'vetoed',
+      'released',
+      'cancelled',
+      'refunded',
+    ]) {
+      socket.on(eventName, refreshOnMilestoneEvent);
+    }
+
     return () => {
       socket.disconnect();
       socketRef.current = null;

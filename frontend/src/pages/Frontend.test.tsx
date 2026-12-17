@@ -243,6 +243,74 @@ describe('Frontend Tests', () => {
     const input = screen.getByPlaceholderText('10') as HTMLInputElement;
     expect(input.value).toBe('50');
   });
+
+  test('renders Claim refund button when milestone campaign has failed', () => {
+    (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
+      pubKey: 'GABC1234567890',
+      balance: '100',
+      campaign: {
+        creator: 'GXYZ',
+        deadline: Math.floor(Date.now() / 1000) - 60,
+        goal: 1000,
+        status: 'failed',
+        phase: 4,
+        milestoneCount: 2,
+        released: 0,
+        token: 'XLM',
+        totalRaised: 200,
+      },
+      recentDonations: [],
+      fetchBalance: vi.fn(),
+      fetchCampaignState: vi.fn(),
+      addDonationEvent: vi.fn(),
+      customCampaigns: [],
+      globalCampaigns: [],
+      activeContractId: 'MOCK_CONTRACT_ID',
+    });
+
+    render(
+      <BrowserRouter>
+        <DashboardPage />
+      </BrowserRouter>
+    );
+
+    expect(screen.getByRole('button', { name: /Claim refund/i })).toBeInTheDocument();
+  });
+
+  test('shows public IPFS privacy warning to creator on active milestone campaign', () => {
+    (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
+      pubKey: 'GCREATOR',
+      balance: '100',
+      campaign: {
+        creator: 'GCREATOR',
+        deadline: Math.floor(Date.now() / 1000) - 60,
+        goal: 100,
+        status: 'milestones',
+        phase: 1,
+        milestoneCount: 1,
+        released: 0,
+        token: 'XLM',
+        totalRaised: 100,
+      },
+      recentDonations: [],
+      fetchBalance: vi.fn(),
+      fetchCampaignState: vi.fn(),
+      addDonationEvent: vi.fn(),
+      customCampaigns: [],
+      globalCampaigns: [],
+      activeContractId: 'MOCK_CONTRACT_ID',
+    });
+
+    render(
+      <BrowserRouter>
+        <DashboardPage />
+      </BrowserRouter>
+    );
+
+    expect(
+      screen.getByText(/Files are public on IPFS forever\. Blur personal details first\./i)
+    ).toBeInTheDocument();
+  });
 });
 
 

@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { useStellar } from '../context/StellarContext';
 import {
@@ -16,11 +18,18 @@ import {
   CampaignState,
   useFactoryContract,
 } from '../hooks/useCrowdfundingContract';
-import { getExplorerContractUrl } from '../config';
+import { DEFAULT_VERIFIER_ADDRESS, getExplorerContractUrl } from '../config';
 
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
+}
+
+interface WizardMilestone {
+  title: string;
+  percent: string;
+  dueOffsetMinutes: string;
+  checklistText: string;
 }
 
 export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
@@ -31,7 +40,7 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
 
   useEffect(() => {
     if (!isOpen) return;
-    
+
     async function loadStates() {
       if (globalCampaigns.length === 0) {
         setIsLoadingStates(false);
@@ -39,7 +48,7 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
       }
       setIsLoadingStates(true);
       const states: Record<string, CampaignState> = {};
-      
+
       await Promise.all(
         globalCampaigns.map(async (c) => {
           try {
@@ -47,16 +56,16 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
             if (state) {
               states[c.id] = state;
             }
-          } catch (e) {
+          } catch {
             console.error(`Failed to load state for ${c.id}`);
           }
         })
       );
-      
+
       setCampaignStates(states);
       setIsLoadingStates(false);
     }
-    
+
     loadStates();
   }, [globalCampaigns, isOpen]);
 
@@ -75,8 +84,8 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <Compass size={18} className="text-blue-400" /> Browse Campaigns
           </h2>
-          <button 
-            onClick={onClose} 
+          <button
+            onClick={onClose}
             className="text-muted-foreground hover:text-white transition-colors"
           >
             <X size={20} />
@@ -97,13 +106,16 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
               {globalCampaigns.map((campaign) => {
                 const state = campaignStates[campaign.id];
                 const isLoaded = !!state;
-                
-                const goalXlm = isLoaded ? Number(state.goal) / 10000000 : 0;
-                const raisedXlm = isLoaded ? Number(state.totalRaised) / 10000000 : 0;
-                const progress = isLoaded ? Math.min(100, Math.max(0, (raisedXlm / goalXlm) * 100)) : 0;
-                
+
+                const goalXlm = isLoaded ? Number(state.goal) : 0;
+                const raisedXlm = isLoaded ? Number(state.totalRaised) : 0;
+                const progress =
+                  isLoaded && goalXlm > 0
+                    ? Math.min(100, Math.max(0, (raisedXlm / goalXlm) * 100))
+                    : 0;
+
                 return (
-                  <div 
+                  <div
                     key={campaign.id}
                     onClick={() => handleSelectCampaign(campaign.id)}
                     className="bg-black/20 border border-white/10 hover:border-accent/50 rounded-xl p-5 cursor-pointer group transition-all hover:bg-white/[0.02]"
@@ -113,11 +125,11 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
                         {campaign.title}
                       </h3>
                     </div>
-                    
+
                     <div className="text-[10px] text-muted-foreground font-mono mb-4 bg-white/5 p-1.5 rounded inline-block truncate max-w-full">
                       {campaign.id}
                     </div>
-                    
+
                     {isLoadingStates && !isLoaded ? (
                       <div className="flex justify-center py-2">
                         <Loader2 className="animate-spin text-muted-foreground" size={20} />
@@ -130,13 +142,13 @@ export function BrowseCampaignsModal({ isOpen, onClose }: ModalProps) {
                             <span className="text-muted-foreground">of {goalXlm} XLM</span>
                           </div>
                           <div className="h-1.5 w-full bg-black/40 rounded-full overflow-hidden">
-                            <div 
+                            <div
                               className="h-full bg-accent rounded-full transition-all duration-1000"
                               style={{ width: `${progress}%` }}
                             />
                           </div>
                         </div>
-                        
+
                         <div className="flex justify-between items-center mt-4 pt-3 border-t border-white/5 text-xs">
                           <div className="text-muted-foreground">
                             {new Date(campaign.addedAt).toLocaleDateString()}
@@ -163,35 +175,85 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
   const { createCampaign, isSubmitting } = useFactoryContract();
 
   const [title, setTitle] = useState('');
-  const [goal, setGoal] = useState('1000');
-  const [duration, setDuration] = useState('7');
-  const [durationUnit, setDurationUnit] = useState('days');
+  const [description, setDescription] = useState('');
+  const [goal, setGoal] = useState('100');
+  const [duration, setDuration] = useState('10');
+  const [durationUnit, setDurationUnit] = useState('minutes');
+  const [vetoWindowSecs, setVetoWindowSecs] = useState('300');
+  const [verifierAddress, setVerifierAddress] = useState(DEFAULT_VERIFIER_ADDRESS);
+  const [milestones, setMilestones] = useState<WizardMilestone[]>([
+    {
+      title: 'Milestone 1: Prototype & Invoice',
+      percent: '40',
+      dueOffsetMinutes: '60',
+      checklistText: 'invoice, photo_proof',
+    },
+    {
+      title: 'Milestone 2: Final Delivery',
+      percent: '60',
+      dueOffsetMinutes: '120',
+      checklistText: 'delivery_receipt, final_report',
+    },
+  ]);
 
   const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState('');
   const [successContractId, setSuccessContractId] = useState('');
 
-  useEffect(() => {
-    if (isOpen) {
-      setSuccessContractId('');
-      setError('');
-      setStatusMessage('');
-    }
-  }, [isOpen]);
-
   if (!isOpen) return null;
 
   const numericBalance = parseFloat(balance || '0');
-  const hasEnoughBalance = numericBalance > 15;
+  const hasEnoughBalance = numericBalance > 2;
+  const totalPct = milestones.reduce((acc, m) => acc + (parseFloat(m.percent) || 0), 0);
+
+  const addMilestone = () => {
+    setMilestones((prev) => [
+      ...prev,
+      {
+        title: `Milestone ${prev.length + 1}`,
+        percent: '0',
+        dueOffsetMinutes: '60',
+        checklistText: 'invoice',
+      },
+    ]);
+  };
+
+  const removeMilestone = (idx: number) => {
+    if (milestones.length <= 1) return;
+    setMilestones((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const updateMilestone = (idx: number, field: keyof WizardMilestone, value: string) => {
+    setMilestones((prev) => prev.map((m, i) => (i === idx ? { ...m, [field]: value } : m)));
+  };
 
   const handleDeploy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasEnoughBalance) {
-      setError('Insufficient balance to pay for contract deployment fees (requires ~15 XLM buffer).');
+      setError('Insufficient balance to pay for transaction fees.');
       return;
     }
-    if (!title || parseFloat(goal) <= 0) {
+    if (!title.trim() || parseFloat(goal) <= 0) {
       setError('Please provide a valid title and goal.');
+      return;
+    }
+    if (Math.round(totalPct * 100) !== 10_000) {
+      setError(`Milestone shares must total 100% (currently ${totalPct}%).`);
+      return;
+    }
+
+    const parsedMilestones = milestones.map((m) => ({
+      title: m.title.trim() || 'Milestone',
+      amountBps: Math.round((parseFloat(m.percent) || 0) * 100),
+      dueOffsetMinutes: Math.max(1, parseInt(m.dueOffsetMinutes, 10) || 60),
+      checklist: m.checklistText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    }));
+
+    if (parsedMilestones.some((m) => m.amountBps <= 0 || m.checklist.length === 0)) {
+      setError('Each milestone needs a positive % share and at least one checklist item.');
       return;
     }
 
@@ -200,9 +262,15 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
       const contractId = await createCampaign(
         pubKey,
         {
-          title,
+          title: title.trim(),
+          description: description.trim(),
           goalXlm: parseFloat(goal),
-          durationMinutes: parseInt(duration, 10) * (durationUnit === 'days' ? 1440 : durationUnit === 'hours' ? 60 : 1),
+          durationMinutes:
+            parseInt(duration, 10) *
+            (durationUnit === 'days' ? 1440 : durationUnit === 'hours' ? 60 : 1),
+          vetoWindowSecs: Math.max(15, parseInt(vetoWindowSecs, 10) || 300),
+          verifierAddress: verifierAddress.trim(),
+          milestones: parsedMilestones,
         },
         setStatusMessage
       );
@@ -215,21 +283,32 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
   };
 
   const handleFinish = () => {
-    if (successContractId) {
-      setActiveContractId(successContractId);
+    const id = successContractId;
+    setSuccessContractId('');
+    setError('');
+    setStatusMessage('');
+    if (id) {
+      setActiveContractId(id);
     }
+    onClose();
+  };
+
+  const handleClose = () => {
+    setSuccessContractId('');
+    setError('');
+    setStatusMessage('');
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="liquid-glass border border-white/10 rounded-2xl shadow-xl backdrop-blur-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="liquid-glass border border-white/10 rounded-2xl shadow-xl backdrop-blur-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
         <div className="flex justify-between items-center p-5 border-b border-white/5 bg-white/[0.02]">
           <h2 className="text-lg font-semibold flex items-center gap-2">
-            <Rocket size={18} className="text-accent" /> Launch Escrow Campaign
+            <Rocket size={18} className="text-accent" /> Launch Milestone Campaign
           </h2>
-          <button 
-            onClick={onClose} 
+          <button
+            onClick={handleClose}
             disabled={isSubmitting}
             className="text-muted-foreground hover:text-white transition-colors disabled:opacity-50"
           >
@@ -243,18 +322,20 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
               <div className="w-16 h-16 rounded-full bg-green-500/20 border border-green-500/30 flex items-center justify-center mb-4 text-green-400">
                 <CheckCircle2 size={32} />
               </div>
-              <h3 className="text-xl font-semibold mb-2">Campaign Deployed! 🎉</h3>
+              <h3 className="text-xl font-semibold mb-2">Campaign Created via Factory</h3>
               <p className="text-sm text-muted-foreground mb-6">
-                Your isolated escrow vault is now live on the Stellar Testnet.
+                Deployed, initialized, and registered on Stellar Testnet in one transaction.
               </p>
-              
+
               <div className="w-full bg-black/30 p-4 rounded-xl border border-white/10 mb-6">
-                <div className="text-xs text-muted-foreground mb-1 uppercase tracking-wider">Contract ID (Save This)</div>
+                <div className="text-xs text-muted-foreground mb-1 uppercase tracking-wider">
+                  Contract ID
+                </div>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 text-sm text-accent break-all bg-white/5 p-2 rounded text-left">
                     {successContractId}
                   </code>
-                  <button 
+                  <button
                     onClick={() => navigator.clipboard.writeText(successContractId)}
                     className="p-2 bg-white/10 hover:bg-white/20 rounded transition-colors text-white"
                     title="Copy to clipboard"
@@ -262,19 +343,17 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
                     <Copy size={16} />
                   </button>
                 </div>
-                <a 
+                <a
                   href={getExplorerContractUrl(successContractId)}
-                  target="_blank" rel="noreferrer"
+                  target="_blank"
+                  rel="noreferrer"
                   className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground hover:text-white transition-colors"
                 >
                   View on Stellar Expert <ExternalLink size={12} />
                 </a>
-                <p className="text-[10px] text-muted-foreground mt-2 opacity-70">
-                  Note: Explorer indexing may take up to 30 seconds to appear.
-                </p>
               </div>
 
-              <button 
+              <button
                 onClick={handleFinish}
                 className="w-full py-3 bg-accent text-accent-foreground rounded-xl font-semibold hover:scale-[1.02] transition-transform"
               >
@@ -282,60 +361,188 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleDeploy} className="flex flex-col gap-5">
+            <form onSubmit={handleDeploy} className="flex flex-col gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Campaign Title</label>
-                <input 
-                  type="text" 
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Campaign Title
+                </label>
+                <input
+                  type="text"
                   required
-                  placeholder="e.g., Clean Ocean Initiative"
+                  placeholder="e.g., Solar Microgrid Pilot"
                   value={title}
-                  onChange={e => setTitle(e.target.value)}
+                  onChange={(e) => setTitle(e.target.value)}
                   disabled={isSubmitting}
-                  className="w-full bg-black/20 border border-white/10 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-accent/50 transition-colors disabled:opacity-50 text-white"
+                  className="w-full bg-black/20 border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-accent/50 text-white"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Description
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="What are you building and how will funds be used?"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  disabled={isSubmitting}
+                  className="w-full bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-accent/50 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Funding Goal</label>
-                  <div className="relative">
-                    <input 
-                      type="number" 
-                      min="1"
-                      required
-                      value={goal}
-                      onChange={e => setGoal(e.target.value)}
-                      disabled={isSubmitting}
-                      className="w-full bg-black/20 border border-white/10 rounded-lg pl-4 pr-12 py-3 text-sm focus:outline-none focus:border-accent/50 transition-colors disabled:opacity-50 text-white"
-                    />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-semibold">XLM</span>
-                  </div>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Goal (XLM)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={goal}
+                    onChange={(e) => setGoal(e.target.value)}
+                    disabled={isSubmitting}
+                    className="w-full bg-black/20 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white"
+                  />
                 </div>
-                
+
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Duration</label>
-                  <div className="flex gap-2">
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Funding Window
+                  </label>
+                  <div className="flex gap-1.5">
                     <input
                       type="number"
                       min="1"
                       required
                       value={duration}
-                      onChange={e => setDuration(e.target.value)}
+                      onChange={(e) => setDuration(e.target.value)}
                       disabled={isSubmitting}
-                      className="w-1/2 bg-black/20 border border-white/10 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-accent/50 transition-colors disabled:opacity-50 text-white"
+                      className="w-1/2 bg-black/20 border border-white/10 rounded-lg px-2.5 py-2.5 text-sm text-white"
                     />
                     <select
                       value={durationUnit}
-                      onChange={e => setDurationUnit(e.target.value)}
+                      onChange={(e) => setDurationUnit(e.target.value)}
                       disabled={isSubmitting}
-                      className="w-1/2 bg-black/20 border border-white/10 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-accent/50 transition-colors appearance-none disabled:opacity-50 text-white"
+                      className="w-1/2 bg-black/20 border border-white/10 rounded-lg px-2 py-2.5 text-sm text-white"
                     >
-                      <option value="minutes" className="bg-[#0c1015]">Minutes</option>
-                      <option value="hours" className="bg-[#0c1015]">Hours</option>
-                      <option value="days" className="bg-[#0c1015]">Days</option>
+                      <option value="minutes" className="bg-[#0c1015]">
+                        Mins
+                      </option>
+                      <option value="hours" className="bg-[#0c1015]">
+                        Hours
+                      </option>
+                      <option value="days" className="bg-[#0c1015]">
+                        Days
+                      </option>
                     </select>
                   </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Veto Window (sec)
+                  </label>
+                  <input
+                    type="number"
+                    min="15"
+                    required
+                    value={vetoWindowSecs}
+                    onChange={(e) => setVetoWindowSecs(e.target.value)}
+                    disabled={isSubmitting}
+                    className="w-full bg-black/20 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Verifier Address
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={verifierAddress}
+                  onChange={(e) => setVerifierAddress(e.target.value)}
+                  disabled={isSubmitting}
+                  className="w-full bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-white"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Milestones ({totalPct}% / 100%)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addMilestone}
+                    className="text-xs text-accent flex items-center gap-1 hover:underline"
+                  >
+                    <Plus size={14} /> Add Milestone
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {milestones.map((m, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 rounded-xl bg-black/30 border border-white/10 space-y-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono text-muted-foreground">#{idx + 1}</span>
+                        <input
+                          type="text"
+                          value={m.title}
+                          onChange={(e) => updateMilestone(idx, 'title', e.target.value)}
+                          placeholder="Milestone title"
+                          className="flex-1 bg-black/20 border border-white/10 rounded px-2.5 py-1.5 text-xs text-white"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          max="100"
+                          value={m.percent}
+                          onChange={(e) => updateMilestone(idx, 'percent', e.target.value)}
+                          className="w-16 bg-black/20 border border-white/10 rounded px-2 py-1.5 text-xs text-white font-mono"
+                          title="Share %"
+                        />
+                        <span className="text-xs text-muted-foreground">%</span>
+                        {milestones.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeMilestone(idx)}
+                            className="text-red-400 hover:text-red-300"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={m.checklistText}
+                          onChange={(e) => updateMilestone(idx, 'checklistText', e.target.value)}
+                          placeholder="Checklist (comma-separated, e.g. invoice, photo)"
+                          className="bg-black/20 border border-white/10 rounded px-2.5 py-1.5 text-xs text-white"
+                        />
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <span>Due +</span>
+                          <input
+                            type="number"
+                            min="1"
+                            value={m.dueOffsetMinutes}
+                            onChange={(e) =>
+                              updateMilestone(idx, 'dueOffsetMinutes', e.target.value)
+                            }
+                            className="w-20 bg-black/20 border border-white/10 rounded px-2 py-1 text-xs text-white font-mono"
+                          />
+                          <span>mins after previous</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -348,26 +555,16 @@ export function CreateCampaignModal({ isOpen, onClose }: ModalProps) {
               <button
                 type="submit"
                 disabled={isSubmitting || !hasEnoughBalance || !pubKey}
-                className="w-full mt-2 py-3.5 bg-accent text-accent-foreground rounded-xl font-semibold hover:bg-emerald-400 transition-colors disabled:opacity-50 disabled:hover:bg-accent flex items-center justify-center gap-2"
+                className="w-full mt-1 py-3.5 bg-accent text-accent-foreground rounded-xl font-semibold hover:bg-emerald-400 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {isSubmitting ? (
-                  <><Loader2 size={18} className="animate-spin" /> {statusMessage}</>
+                  <>
+                    <Loader2 size={18} className="animate-spin" /> {statusMessage}
+                  </>
                 ) : (
-                  'Deploy Smart Contract (~15 XLM)'
+                  'Create Campaign via Factory'
                 )}
               </button>
-              
-              {!hasEnoughBalance && pubKey && !isSubmitting && (
-                <p className="text-xs text-center text-red-400 opacity-80">
-                  You need more XLM on testnet to deploy a contract. Use the friendbot!
-                </p>
-              )}
-
-              {isSubmitting && (
-                <p className="text-xs text-center text-muted-foreground mt-2 animate-pulse">
-                  Deploying through the Factory. Please do not close the window.
-                </p>
-              )}
             </form>
           )}
         </div>
