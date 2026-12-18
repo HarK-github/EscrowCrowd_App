@@ -1,6 +1,6 @@
 import { describe, test, expect, afterEach, vi } from "vitest";
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { LandingPage } from './LandingPage';
@@ -314,10 +314,11 @@ describe('Frontend Tests', () => {
     ).toBeInTheDocument();
   });
 
-  test('AI Copilot chat dock is always accessible across routes', () => {
+  test('AI Copilot chat dock is always accessible across routes, gated behind a wallet', () => {
+    const connectWallet = vi.fn();
     (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
       pubKey: '',
-      connectWallet: vi.fn(),
+      connectWallet,
       customCampaigns: [],
       globalCampaigns: [],
       activeContractId: 'MOCK_CONTRACT_ID',
@@ -335,8 +336,58 @@ describe('Frontend Tests', () => {
     const openBtn = screen.getByRole('button', { name: /Open AI Copilot Chat/i });
     expect(openBtn).toBeInTheDocument();
     fireEvent.click(openBtn);
-    expect(screen.getByRole('region', { name: /Campaign copilot/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Message the copilot/i)).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: /Campaign copilot/i });
+    expect(region).toBeInTheDocument();
+    expect(screen.getByLabelText(/Message the copilot/i)).toBeDisabled();
+    expect(within(region).queryByText(/How does the 33% milestone veto/i)).not.toBeInTheDocument();
+    fireEvent.click(within(region).getByRole('button', { name: /Connect wallet/i }));
+    expect(connectWallet).toHaveBeenCalledTimes(1);
+  });
+
+  test('Connected Copilot sends wallet, campaign context and the current draft, and shows Q&A without a draft card', async () => {
+    (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
+      pubKey: 'GCREATOR',
+      connectWallet: vi.fn(),
+      campaign: { creator: 'GCREATOR', deadline: 1, goal: 100, status: 'active', token: 'XLM', totalRaised: 20 },
+      recentDonations: [{ id: '1', donor: 'GCREATOR', amount: 5, timestamp: '' }],
+      globalCampaigns: [{ id: 'CTEST', title: 'Solar', addedAt: 0 }],
+      activeContractId: 'CTEST',
+    });
+    const draft = {
+      title: 'Solar Plan',
+      description: '',
+      goalXlm: 120,
+      milestones: [{ title: 'Buy', percent: 100, dueOffsetMinutes: 60, checklist: ['invoice'] }],
+    };
+    const bodies: any[] = [];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init: any) => {
+      bodies.push(JSON.parse(init.body));
+      const data = bodies.length === 1 ? { mode: 'draft', reply: 'Here is a plan.', draft } : { mode: 'qa', reply: 'Vetoes need 33%.' };
+      return new Response(JSON.stringify(data), { status: 200 });
+    });
+
+    render(
+      <CopilotProvider>
+        <BrowserRouter>
+          <GlobalCopilotDock />
+        </BrowserRouter>
+      </CopilotProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Open AI Copilot Chat/i }));
+    fireEvent.click(screen.getByText(/Solar microgrid for 10 classrooms/i));
+    expect(await screen.findByText('Solar Plan')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Message the copilot/i), { target: { value: 'How do vetoes work?' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }));
+    expect(await screen.findByText('Vetoes need 33%.')).toBeInTheDocument();
+
+    expect(bodies[0].walletAddress).toBe('GCREATOR');
+    expect(bodies[0].campaignContext).toMatchObject({ title: 'Solar', contractId: 'CTEST', goalXlm: 100, raisedXlm: 20, myRecentDonationsXlm: 5 });
+    expect(bodies[0].currentDraft).toBeUndefined();
+    expect(bodies[1].currentDraft).toEqual(draft);
+    // Only the first reply carries a draft card.
+    expect(screen.getAllByText('Solar Plan')).toHaveLength(1);
+    fetchMock.mockRestore();
   });
 
   test('Dashboard keeps floating Copilot chat open when switching to Launch Builder', () => {

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { evaluateLlmVerdict, verifySubmission } from './verifier.js';
 import { evaluateCampaignActions, runKeeperTick } from './keepers.js';
-import { draftCampaign, normalizeMilestonePlan, chatDraft } from './copilot.js';
+import { draftCampaign, normalizeMilestonePlan, chatDraft, sanitizeCampaignContext, draftToLlm } from './copilot.js';
 import { MCP_TOOLS, executeMcpTool, createMcpServer } from './mcp.js';
 
 function makeHashStore(initial = {}) {
@@ -578,6 +578,77 @@ test('Creator copilot & MCP server tools', async (t) => {
         }),
       /valid cid and PDF\/PNG\/JPEG/
     );
+  });
+
+  await t.test('chatDraft answers questions in qa mode without a draft', async () => {
+    const qa = await chatDraft([{ role: 'user', content: 'How does the veto work?' }], {
+      callLlm: async () => ({ mode: 'qa', reply: 'Backers holding 33% can veto.', milestones: [{ title: 'x' }] }),
+    });
+    assert.deepEqual(qa, { mode: 'qa', reply: 'Backers holding 33% can veto.' });
+
+    // Legacy responses without a mode: milestones mean a draft, none means an answer.
+    const legacy = await chatDraft([{ role: 'user', content: 'Plan it' }], {
+      callLlm: async () => ({ reply: 'Plan.', milestones: [{ title: 'A', amount_bps: 10000 }] }),
+    });
+    assert.equal(legacy.mode, 'draft');
+    assert.equal(legacy.draft.milestones[0].percent, 100);
+    const bare = await chatDraft([{ role: 'user', content: 'hi' }], { callLlm: async () => ({ reply: 'Hello!' }) });
+    assert.equal(bare.mode, 'qa');
+    assert.equal(bare.draft, undefined);
+  });
+
+  await t.test('chatDraft forwards a trimmed campaign context and drops unknown fields', async () => {
+    let seenPrompt = '';
+    await chatDraft([{ role: 'user', content: 'Summarize the campaign' }], {
+      campaignContext: { title: 'T'.repeat(500), contractId: 'CABC', raisedXlm: 40, secret: 'leak', goalXlm: 'nope' },
+      callLlm: async (prompt) => {
+        seenPrompt = prompt;
+        return { mode: 'qa', reply: 'ok' };
+      },
+    });
+    const ctx = JSON.parse(seenPrompt.match(/reference data\):\n(.*)/)[1]);
+    assert.equal(ctx.title.length, 200);
+    assert.equal(ctx.raisedXlm, 40);
+    assert.equal(ctx.secret, undefined);
+    assert.equal(ctx.goalXlm, undefined);
+    assert.equal(sanitizeCampaignContext(null), null);
+    assert.equal(sanitizeCampaignContext({ junk: 1 }), null);
+    const big = sanitizeCampaignContext(Object.fromEntries(['title', 'contractId', 'status'].map((k) => [k, 'x'.repeat(9999)])));
+    assert.ok(big.length <= 2500);
+  });
+
+  await t.test('chatDraft edits the current draft in model units and re-normalizes shares', async () => {
+    let seenDraft;
+    const res = await chatDraft([{ role: 'user', content: 'Make milestone 1 30%' }], {
+      currentDraft: {
+        title: 'Solar',
+        description: 'Panels',
+        goalXlm: 120,
+        milestones: [
+          { title: 'Buy', percent: 50, dueOffsetMinutes: 2880, checklist: ['invoice'] },
+          { title: 'Install', percent: 50, dueOffsetMinutes: 1440, checklist: ['photo'] },
+        ],
+      },
+      callLlm: async (prompt) => {
+        seenDraft = JSON.parse(prompt.match(/apply requested edits to this\):\n(.*)/)[1]);
+        return { ...seenDraft, mode: 'draft', reply: 'Updated.', milestones: [
+          { ...seenDraft.milestones[0], amount_bps: 3000 },
+          { ...seenDraft.milestones[1], amount_bps: 6000 },
+        ] };
+      },
+    });
+    assert.deepEqual(seenDraft.milestones.map((m) => [m.amount_bps, m.due_offset_hours]), [[5000, 48], [5000, 24]]);
+    assert.equal(res.draft.title, 'Solar');
+    assert.equal(res.draft.goalXlm, 120);
+    assert.deepEqual(res.draft.milestones.map((m) => m.percent), [33.33, 66.67]);
+    assert.deepEqual(res.draft.milestones.map((m) => m.dueOffsetMinutes), [2880, 1440]);
+    assert.deepEqual(res.draft.milestones.map((m) => m.checklist), [['invoice'], ['photo']]);
+
+    await assert.rejects(
+      () => chatDraft([{ role: 'user', content: 'x' }], { currentDraft: { milestones: [] }, callLlm: async () => ({}) }),
+      /1-10 milestones/
+    );
+    assert.equal(draftToLlm(undefined), null);
   });
 
   await t.test('MCP server exposes all 6 tools and returns unsigned XDRs', async () => {

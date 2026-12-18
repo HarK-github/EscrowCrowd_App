@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, Send, Loader2, RotateCcw, ArrowUpRight, Paperclip, FileText, X } from 'lucide-react';
+import { Sparkles, Send, Loader2, RotateCcw, ArrowUpRight, Paperclip, FileText, X, Wallet } from 'lucide-react';
 import { BACKEND_URL } from '../config';
 import { useCopilot, type CopilotDraft } from '../context/useCopilot';
+import { useStellar } from '../context/StellarContext';
 
 export type { CopilotDraft };
 
 const STARTER_PROMPTS = [
+  'How does the 33% milestone veto and refund work?',
+  "Summarize the active campaign's status",
   'Solar microgrid for 10 classrooms (120 XLM, 2 milestones)',
-  'Community water filtration unit (200 XLM, 3 milestones)',
-  'Open-source Soroban SDK audit (500 XLM, 3 milestones)',
 ];
 
 interface CopilotChatProps {
@@ -40,6 +41,9 @@ export function CopilotChat({
     useDocsInCopilot,
     setUseDocsInCopilot,
   } = useCopilot();
+  const { pubKey, connectWallet, isConnecting } = useStellar();
+  const locked = !pubKey;
+  const blocked = busy || disabled || locked;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [uploadErr, setUploadErr] = useState('');
@@ -111,15 +115,32 @@ export function CopilotChat({
         className={`overflow-y-auto pr-1 space-y-3 ${compact ? 'flex-1 min-h-0 py-3' : 'max-h-72 py-1'}`}
         aria-live="polite"
       >
-        {messages.length === 0 ? (
+        {messages.length === 0 && locked ? (
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Describe what you are building — or attach a proposal, agreement, or quote PDF — and Accord Copilot will draft a funding goal, milestone split, and verifiable checklists.
+              Accord Copilot answers questions about how milestone escrow works, explains the campaign you are viewing, and drafts or edits a funding goal, milestone split and verifiable checklists.
+            </p>
+            <div className="rounded-xl bg-[#27222c] border border-accent/35 p-3 space-y-2">
+              <p className="text-xs text-foreground font-medium">Connect a Stellar wallet to chat with Copilot.</p>
+              <button
+                type="button"
+                onClick={() => connectWallet()}
+                disabled={isConnecting}
+                className="w-full py-2 px-3 rounded-lg bg-accent hover:bg-[#f7c96a] text-accent-foreground text-xs font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Wallet size={13} /> {isConnecting ? 'Connecting…' : 'Connect wallet'}
+              </button>
+            </div>
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Ask how Accord works, check on the active campaign, or describe what you are building — or attach a proposal, agreement, or quote PDF — and Accord Copilot will draft a funding goal, milestone split, and verifiable checklists.
             </p>
             {documents.length > 0 && (
               <button
                 type="button"
-                disabled={busy || disabled}
+                disabled={blocked}
                 onClick={() => sendMessage('Draft a milestone campaign plan based on the attached documents.', true)}
                 className="w-full py-2.5 px-3 rounded-xl bg-accent hover:bg-[#f7c96a] text-accent-foreground text-xs font-semibold transition-colors flex items-center justify-center gap-2"
               >
@@ -135,7 +156,7 @@ export function CopilotChat({
                   <button
                     key={prompt}
                     type="button"
-                    disabled={busy || disabled}
+                    disabled={blocked}
                     onClick={() => sendMessage(prompt)}
                     className="text-left text-xs px-3 py-2.5 rounded-xl bg-[#27222c] hover:bg-[#312b38] border border-white/15 hover:border-accent/50 text-foreground transition-colors flex items-center justify-between gap-2 group"
                   >
@@ -192,7 +213,7 @@ export function CopilotChat({
         )}
         {busy && (
           <div className="flex items-center gap-2 text-xs text-accent py-1">
-            <Loader2 size={13} className="animate-spin" /> Drafting campaign structure…
+            <Loader2 size={13} className="animate-spin" /> Thinking…
           </div>
         )}
       </div>
@@ -213,7 +234,7 @@ export function CopilotChat({
             {messages.length > 0 && (
               <button
                 type="button"
-                disabled={busy || disabled}
+                disabled={blocked}
                 onClick={() => sendMessage('Re-draft the campaign plan incorporating the attached documents.', true)}
                 className="text-[11px] text-accent hover:underline font-medium"
               >
@@ -252,7 +273,7 @@ export function CopilotChat({
       <div className={`flex gap-2 ${compact ? 'pt-3 border-t border-white/10' : ''}`}>
         <label
           className={`px-3 rounded-xl bg-[#27222c] hover:bg-[#312b38] border border-white/15 text-foreground cursor-pointer flex items-center justify-center shrink-0 transition-colors ${
-            documents.length >= 5 || uploadingDoc ? 'opacity-45 pointer-events-none' : ''
+            documents.length >= 5 || uploadingDoc || locked ? 'opacity-45 pointer-events-none' : ''
           }`}
           title="Attach proposal/quote PDF or image (max 5)"
         >
@@ -261,7 +282,7 @@ export function CopilotChat({
             type="file"
             accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
             className="hidden"
-            disabled={uploadingDoc || documents.length >= 5}
+            disabled={uploadingDoc || documents.length >= 5 || locked}
             onChange={(e) => {
               handleAttach(e.target.files?.[0]);
               e.target.value = '';
@@ -279,15 +300,17 @@ export function CopilotChat({
               sendMessage();
             }
           }}
-          disabled={busy || disabled}
-          placeholder={messages.length ? 'Ask for edits or milestone tweaks…' : 'Describe your project…'}
+          disabled={blocked}
+          placeholder={
+            locked ? 'Connect a wallet to chat…' : messages.length ? 'Ask a question or request edits…' : 'Ask a question or describe your project…'
+          }
           aria-label="Message the copilot"
           className="flex-1 bg-[#141117] border border-white/20 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-accent text-foreground placeholder:text-muted-foreground/75"
         />
         <button
           type="button"
           onClick={() => sendMessage()}
-          disabled={busy || disabled || !input.trim()}
+          disabled={blocked || !input.trim()}
           aria-label="Send"
           className="px-3.5 rounded-xl bg-accent hover:bg-[#f7c96a] text-accent-foreground font-semibold disabled:opacity-40 transition-colors flex items-center justify-center shrink-0"
         >

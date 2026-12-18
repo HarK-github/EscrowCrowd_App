@@ -497,27 +497,37 @@ test('handleContractEvent decodes donate and ms_sub events (donor list + verify 
 });
 
 test('POST /api/copilot/chat returns a draft, maps bad input to 400 and model failure to 502, and rate-limits', async () => {
+  const walletAddress = Keypair.random().publicKey();
   const post = (baseUrl, body) =>
     fetch(`${baseUrl}/api/copilot/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ walletAddress, ...body }),
     });
   const badInput = Object.assign(new Error('Send between 1 and 12 messages.'), { code: 'BAD_INPUT' });
   let mode = 'ok';
+  let seenOpts;
   await withServer(
     {
       copilotLimitPerMin: 3,
-      chatDraft: async (messages) => {
+      chatDraft: async (messages, opts) => {
+        seenOpts = opts;
         if (mode === 'bad') throw badInput;
         if (mode === 'llm') throw new Error('model down');
         return { reply: 'Plan ready.', draft: { title: messages[0].content } };
       },
     },
     async (baseUrl) => {
-      const ok = await post(baseUrl, { messages: [{ role: 'user', content: 'Solar pump' }] });
+      const ok = await post(baseUrl, {
+        messages: [{ role: 'user', content: 'Solar pump' }],
+        campaignContext: { title: 'Pump' },
+        currentDraft: { milestones: [] },
+        callLlm: 'ignored',
+      });
       assert.equal(ok.status, 200);
       assert.deepEqual(await ok.json(), { reply: 'Plan ready.', draft: { title: 'Solar pump' } });
+      // Only the named fields reach the agent; nothing else in the body can override its deps.
+      assert.deepEqual(Object.keys(seenOpts).sort(), ['campaignContext', 'currentDraft', 'documents']);
 
       mode = 'bad';
       assert.equal((await post(baseUrl, { messages: [] })).status, 400);
@@ -526,6 +536,28 @@ test('POST /api/copilot/chat returns a draft, maps bad input to 400 and model fa
       assert.equal(failed.status, 502);
       assert.doesNotMatch((await failed.json()).error, /model down/); // internal errors are not leaked
       assert.equal((await post(baseUrl, { messages: [] })).status, 429);
+    }
+  );
+});
+
+test('POST /api/copilot/chat requires a valid Stellar wallet address', async () => {
+  const post = (baseUrl, body) =>
+    fetch(`${baseUrl}/api/copilot/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], ...body }),
+    });
+  await withServer(
+    { copilotLimitPerMin: 10, chatDraft: async () => ({ mode: 'qa', reply: 'Hello.' }) },
+    async (baseUrl) => {
+      const missing = await post(baseUrl, {});
+      assert.equal(missing.status, 401);
+      assert.match((await missing.json()).error, /Connect a Stellar wallet/);
+      assert.equal((await post(baseUrl, { walletAddress: 'GNOTAKEY' })).status, 401);
+      assert.equal((await post(baseUrl, { walletAddress: 42 })).status, 401);
+      const ok = await post(baseUrl, { walletAddress: Keypair.random().publicKey() });
+      assert.equal(ok.status, 200);
+      assert.deepEqual(await ok.json(), { mode: 'qa', reply: 'Hello.' });
     }
   );
 });

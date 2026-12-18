@@ -10,6 +10,7 @@ import {
   Account,
   Keypair,
   Networks,
+  StrKey,
   TransactionBuilder,
   nativeToScVal,
   scValToNative,
@@ -63,13 +64,17 @@ function extractContractIdString(rawId) {
 
 let agentStarted = false;
 
+// Optional comma-separated allowlist for browser origins; unset keeps the open local-dev behaviour.
+const CORS_ORIGINS = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+const corsOrigin = CORS_ORIGINS.length ? CORS_ORIGINS : '*';
+
 /**
  * Creates the Express app (parameterizable dependencies for unit testing).
  */
 export function createApp(deps = {}) {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(cors());
+  app.use(cors({ origin: corsOrigin }));
 
   const ipfsAdd = deps.addBufferToIpfs ?? addBufferToIpfs;
   const ipfsFetch = deps.fetchBufferFromIpfs ?? fetchBufferFromIpfs;
@@ -243,17 +248,18 @@ export function createApp(deps = {}) {
       if ((await rateIncr(`copilot:${ip}`, 60)) > copilotLimitPerMin) {
         return res.status(429).json({ error: 'Too many copilot requests. Try again in a minute.' });
       }
+      // UX gate only: a bare address proves no key ownership, so the per-IP limit above stays the real cap.
+      const wallet = req.body?.walletAddress;
+      if (typeof wallet !== 'string' || !StrKey.isValidEd25519PublicKey(wallet)) {
+        return res.status(401).json({ error: 'Connect a Stellar wallet to use Accord Copilot.' });
+      }
       const chatDraft = deps.chatDraft ?? (await import('../agent/copilot.js')).chatDraft;
-      const docs = req.body?.documents;
-      return res.json(
-        docs?.length
-          ? await chatDraft(req.body?.messages, { documents: docs })
-          : await chatDraft(req.body?.messages)
-      );
+      const { messages, documents, campaignContext, currentDraft } = req.body;
+      return res.json(await chatDraft(messages, { documents, campaignContext, currentDraft }));
     } catch (err) {
       if (err.code === 'BAD_INPUT') return res.status(400).json({ error: err.message });
       console.error('[Copilot]', err.message);
-      return res.status(502).json({ error: 'The copilot could not draft a plan right now.' });
+      return res.status(502).json({ error: 'The copilot could not answer right now.' });
     }
   });
 
@@ -307,7 +313,7 @@ const app = createApp();
 const server = createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: corsOrigin,
     methods: ['GET', 'POST'],
   },
 });
