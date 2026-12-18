@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Wallet, LogOut, ChevronDown, PlusCircle, Compass, Sparkles } from 'lucide-react';
+import { Wallet, LogOut, ChevronDown, PlusCircle, Compass, MessagesSquare } from 'lucide-react';
 import { useStellar } from '../context/StellarContext';
 import { useCopilot } from '../context/useCopilot';
 import { CROWDFUND_CONTRACT_ID } from '../config';
@@ -113,7 +113,7 @@ export function Navbar() {
                 <button
                   type="button"
                   onClick={() => setIsBrowseModalOpen(true)}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-foreground transition-colors"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <Compass size={13} /> Explore
                 </button>
@@ -140,8 +140,8 @@ export function Navbar() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-accent/15 hover:bg-accent/25 border border-accent/45 text-accent transition-colors"
               title="Open AI Copilot Chat"
             >
-              <Sparkles size={13} />
-              <span>AI Copilot</span>
+              <MessagesSquare size={13} />
+              <span>Copilot</span>
               {hasDraft && <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />}
             </button>
 
@@ -153,7 +153,7 @@ export function Navbar() {
                     {pubKey.slice(0, 4)}...{pubKey.slice(-4)}
                   </span>
                   <span className="font-semibold text-accent font-mono">
-                    {balance ? `${balance} XLM` : <span className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin inline-block" />}
+                    {balance === 'Not Funded' ? 'Unfunded · 0 XLM' : balance ? `${balance} XLM` : <span className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin inline-block" />}
                   </span>
                 </div>
 

@@ -290,7 +290,7 @@ export function DashboardPage() {
                 {campaign ? (
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-3">
-                      <div className="text-5xl sm:text-6xl font-serif italic text-accent leading-none">
+                      <div className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums text-accent leading-none">
                         {progressPercent.toFixed(0)}%
                       </div>
                       <div className="text-muted-foreground font-mono text-sm sm:text-base">
@@ -345,14 +345,14 @@ export function DashboardPage() {
                         <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.14em] flex items-center gap-2">
                           <Activity size={14} className="text-accent" /> Activity Feed
                         </h2>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          Live stream of all public contributions across Stellar
-                        </p>
+                        <p className="text-xs text-muted-foreground mt-0.5">Recent contributions to this campaign</p>
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-accent uppercase tracking-widest bg-accent/15 px-2.5 py-1 rounded-full border border-accent/35 shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-                        Live
-                      </div>
+                      {campaign?.status === 'active' && (
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-accent shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+                          Live
+                        </div>
+                      )}
                     </div>
 
                     <div className="max-h-[300px] overflow-y-auto pr-1 divide-y divide-white/10">
@@ -365,7 +365,7 @@ export function DashboardPage() {
                       ) : displayedDonations.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-10 text-muted-foreground text-sm">
                           <Activity size={26} className="mb-2 opacity-55" />
-                          <p>No activity yet.</p>
+                          <p>No recent contributions.</p>
                         </div>
                       ) : (
                         displayedDonations.map((event) => {
@@ -408,9 +408,17 @@ export function DashboardPage() {
                   <div className="p-6 border border-white/15 rounded-2xl bg-[#1b1720]/90 relative overflow-hidden shadow-xl">
                     <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-accent via-accent/40 to-transparent" />
                     <h2 className="text-base font-bold tracking-tight mb-4 flex items-center gap-2 text-foreground">
-                      <Send size={16} className="text-accent" /> Make a Donation
+                      <Send size={16} className="text-accent" /> {campaign && campaign.status !== 'active' ? 'Donations closed' : 'Make a Donation'}
                     </h2>
 
+                    {campaign && campaign.status !== 'active' ? (
+                      <p className="text-sm text-muted-foreground">
+                        This campaign is {campaign.status} and no longer accepts donations.
+                        {campaign.status === 'failed' || campaign.status === 'cancelled'
+                          ? ' Backers can claim a refund from the milestones section.'
+                          : ''}
+                      </p>
+                    ) : (
                     <form onSubmit={handleSendTransaction} className="flex flex-col gap-4">
                       <div className="relative flex items-center border border-white/20 bg-[#121016] rounded-xl overflow-hidden focus-within:border-accent transition-colors">
                         <input
@@ -543,6 +551,7 @@ export function DashboardPage() {
                         </div>
                       )}
                     </form>
+                    )}
                   </div>
 
                   {/* My Transactions (de-boxed hairline list) */}

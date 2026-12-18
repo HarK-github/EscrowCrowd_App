@@ -267,7 +267,7 @@ export function MilestonePanel({
                   claimRefund(pubKey, useSponsor, setActionStatus)
                 )
               }
-              className="px-4 py-2 rounded-full bg-accent text-accent-foreground text-xs font-semibold hover:bg-[#f0c065] disabled:opacity-50 flex items-center gap-1.5"
+              className="px-4 py-2 rounded-full border border-accent/70 text-accent text-xs font-semibold hover:bg-accent/10 disabled:opacity-50 flex items-center gap-1.5"
             >
               <RotateCcw size={13} /> Claim refund
             </button>

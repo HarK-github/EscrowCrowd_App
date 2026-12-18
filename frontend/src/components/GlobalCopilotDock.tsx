@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Sparkles, X, Maximize2, Minimize2, RotateCcw } from 'lucide-react';
+import { MessagesSquare, X, Maximize2, Minimize2, RotateCcw } from 'lucide-react';
 import { useCopilot, type CopilotDraft } from '../context/useCopilot';
 import { useStellar } from '../context/StellarContext';
 import { CopilotChat } from './CopilotChat';
@@ -34,14 +34,12 @@ export function GlobalCopilotDock() {
           type="button"
           onClick={toggleChat}
           aria-label="Open AI Copilot Chat"
-          className="animate-pill-in fixed bottom-5 right-5 z-[70] flex items-center gap-2.5 pl-3.5 pr-4 py-2.5 rounded-full bg-[#221c27]/95 hover:bg-[#2c2433] border border-accent/55 hover:border-accent text-foreground shadow-[0_16px_44px_-8px_rgba(0,0,0,0.75)] backdrop-blur-xl transition-colors group"
+          className="animate-pill-in fixed bottom-5 right-5 z-[70] flex items-center gap-2.5 pl-3.5 pr-4 py-2.5 rounded-full bg-card/95 hover:bg-[#26212b] border border-accent/55 hover:border-accent text-foreground shadow-[0_16px_44px_-8px_rgba(0,0,0,0.75)] backdrop-blur-xl transition-colors group"
         >
           <span className="w-7 h-7 rounded-full bg-accent text-accent-foreground flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
-            <Sparkles size={14} />
+            <MessagesSquare size={14} />
           </span>
-          <span className="text-sm font-semibold tracking-tight">
-            Accord <span className="font-serif italic text-accent font-normal">Copilot</span>
-          </span>
+          <span className="text-sm font-semibold tracking-tight">Copilot</span>
           {hasDraft && <span className="w-2 h-2 rounded-full bg-accent animate-pulse" title="Draft ready" />}
         </button>
       )}
@@ -49,22 +47,22 @@ export function GlobalCopilotDock() {
       {isOpen && (
         <aside
           aria-label="Always-available AI Copilot"
-          className={`animate-copilot-in fixed bottom-5 right-5 z-[80] flex flex-col rounded-2xl bg-[#1a1620]/95 border border-white/20 shadow-[0_28px_90px_-16px_rgba(0,0,0,0.9)] backdrop-blur-2xl overflow-hidden transition-[width,height] duration-300 ease-out ${
+          className={`animate-copilot-in fixed bottom-5 right-5 z-[80] flex flex-col rounded-2xl bg-background/95 border border-white/20 shadow-[0_28px_90px_-16px_rgba(0,0,0,0.9)] backdrop-blur-2xl overflow-hidden transition-[width,height] duration-300 ease-out ${
             expanded
               ? 'w-[min(540px,calc(100vw-32px))] h-[min(680px,calc(100vh-40px))]'
+              : messages.length === 0
+              ? 'w-[min(400px,calc(100vw-24px))] max-h-[min(560px,calc(100vh-40px))]' // empty chat: size to content
               : 'w-[min(400px,calc(100vw-24px))] h-[min(560px,calc(100vh-40px))]'
           }`}
         >
-          <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#231d2b]/90">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-card/90">
             <div className="flex items-center gap-2.5">
               <span className="w-7 h-7 rounded-lg bg-accent/20 border border-accent/45 text-accent flex items-center justify-center">
-                <Sparkles size={14} />
+                <MessagesSquare size={14} />
               </span>
               <div>
-                <div className="text-sm font-bold tracking-tight text-foreground leading-none">
-                  Accord <span className="font-serif italic text-accent font-normal">Copilot</span>
-                </div>
-                <div className="text-[11px] text-muted-foreground mt-0.5">Floating AI campaign planner</div>
+                <div className="text-sm font-bold tracking-tight text-foreground leading-none">Accord Copilot</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">Ask about escrow rules or plan a campaign</div>
               </div>
             </div>
 

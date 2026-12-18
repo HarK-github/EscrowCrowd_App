@@ -385,7 +385,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
             <span className="font-serif italic font-normal text-accent">Campaign</span>
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Need help structuring milestones? Use the floating <strong className="text-foreground">AI Copilot</strong> button in the bottom-right anytime.
+            Need help structuring milestones? Ask <strong className="text-foreground">Copilot</strong> in the bottom-right corner.
           </p>
         </div>
         {onCancel && (

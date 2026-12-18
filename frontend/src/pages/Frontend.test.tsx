@@ -229,7 +229,7 @@ describe('Frontend Tests', () => {
     );
 
     // Verify distinct subtitles
-    expect(screen.getByText('Live stream of all public contributions across Stellar')).toBeInTheDocument();
+    expect(screen.getByText('Recent contributions to this campaign')).toBeInTheDocument();
     expect(screen.getByText('Contributions sent from your connected wallet')).toBeInTheDocument();
 
     // Verify public Activity Feed contains both
@@ -339,7 +339,7 @@ describe('Frontend Tests', () => {
     const region = screen.getByRole('region', { name: /Campaign copilot/i });
     expect(region).toBeInTheDocument();
     expect(screen.getByLabelText(/Message the copilot/i)).toBeDisabled();
-    expect(within(region).queryByText(/How does the 33% milestone veto/i)).not.toBeInTheDocument();
+    expect(within(region).queryByText(/When can backers veto a milestone/i)).not.toBeInTheDocument();
     fireEvent.click(within(region).getByRole('button', { name: /Connect wallet/i }));
     expect(connectWallet).toHaveBeenCalledTimes(1);
   });
@@ -374,7 +374,7 @@ describe('Frontend Tests', () => {
       </CopilotProvider>
     );
     fireEvent.click(screen.getByRole('button', { name: /Open AI Copilot Chat/i }));
-    fireEvent.click(screen.getByText(/Solar microgrid for 10 classrooms/i));
+    fireEvent.click(screen.getByText(/Soroban event indexing/i));
     expect(await screen.findByText('Solar Plan')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Message the copilot/i), { target: { value: 'How do vetoes work?' } });

@@ -7,9 +7,9 @@ import { useStellar } from '../context/StellarContext';
 export type { CopilotDraft };
 
 const STARTER_PROMPTS = [
-  'How does the 33% milestone veto and refund work?',
-  "Summarize the active campaign's status",
-  'Solar microgrid for 10 classrooms (120 XLM, 2 milestones)',
+  'When can backers veto a milestone?',
+  "What's the status of this campaign?",
+  'Plan a 3-week sprint to add Soroban event indexing to our SDK, about 400 XLM',
 ];
 
 interface CopilotChatProps {
@@ -118,7 +118,7 @@ export function CopilotChat({
         {messages.length === 0 && locked ? (
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Accord Copilot answers questions about how milestone escrow works, explains the campaign you are viewing, and drafts or edits a funding goal, milestone split and verifiable checklists.
+              Copilot explains how escrow and vetoes work, checks on this campaign, and drafts milestone plans.
             </p>
             <div className="rounded-xl bg-[#27222c] border border-accent/35 p-3 space-y-2">
               <p className="text-xs text-foreground font-medium">Connect a Stellar wallet to chat with Copilot.</p>
@@ -135,7 +135,7 @@ export function CopilotChat({
         ) : messages.length === 0 ? (
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Ask how Accord works, check on the active campaign, or describe what you are building — or attach a proposal, agreement, or quote PDF — and Accord Copilot will draft a funding goal, milestone split, and verifiable checklists.
+              Ask a question, or paste a brief or attach a PDF to get milestones and a funding target.
             </p>
             {documents.length > 0 && (
               <button
@@ -148,9 +148,7 @@ export function CopilotChat({
               </button>
             )}
             <div className="space-y-2">
-              <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                Try a prompt
-              </div>
+              <div className="text-xs text-muted-foreground font-medium">Try asking</div>
               <div className="flex flex-col gap-2">
                 {STARTER_PROMPTS.map((prompt) => (
                   <button
