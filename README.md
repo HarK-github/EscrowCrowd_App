@@ -179,7 +179,7 @@ sequenceDiagram
 
 ### Security & Limits
 - **Server-Side Re-Simulation:** The backend re-simulates the user's signed XDR before signing the fee-bump to ensure the transaction will succeed, preventing attackers from draining the sponsor's balance with failing transactions.
-- **Strict Validation:** The backend enforces an 8-point validation checklist (e.g., exactly one operation, must be `invokeHostFunction`, contract must be in `WHITELISTED_CONTRACTS`, function must be `donate`).
+- **Strict Validation:** The backend enforces an 8-point validation checklist (e.g., exactly one operation, must be `invokeHostFunction`, contract must be registered in `FACTORY_CONTRACT_ID` (or be `FACTORY_CONTRACT_ID` for `create_campaign`), and function must be in `ALLOWED_FUNCTIONS`).
 - **Sliding-Window Rate Limiting:** Enforced per IP address and per wallet address to prevent spam.
 
 ---
