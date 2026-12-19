@@ -184,18 +184,24 @@ export function StellarProvider({ children }: { children: ReactNode }) {
 
   const fetchGlobalCampaigns = useCallback(async () => {
     try {
-      const addresses = await fetchAllCampaigns(0, 100);
-      const campaigns: CustomCampaign[] = [];
-      for (const address of addresses) {
-        const meta = await fetchCampaignMetadata(address);
-        if (meta) {
-          campaigns.push({
-            id: meta.address,
-            title: meta.title,
-            addedAt: meta.createdAt,
-          });
-        }
+      const PAGE = 100;
+      const addresses: string[] = [];
+      for (let offset = 0; ; offset += PAGE) {
+        const page = await fetchAllCampaigns(offset, PAGE);
+        addresses.push(...page);
+        if (page.length < PAGE) break;
       }
+
+      const metas = await Promise.all(
+        addresses.map((address) => fetchCampaignMetadata(address).catch(() => null))
+      );
+      const campaigns: CustomCampaign[] = metas
+        .filter((meta): meta is NonNullable<typeof meta> => Boolean(meta))
+        .map((meta) => ({
+          id: meta.address,
+          title: meta.title,
+          addedAt: meta.createdAt,
+        }));
       setGlobalCampaigns(campaigns.sort((a, b) => b.addedAt - a.addedAt));
     } catch (e) {
       console.error("Failed to fetch global campaigns", e);

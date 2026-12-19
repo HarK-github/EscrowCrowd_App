@@ -6,18 +6,22 @@ import { useCopilot } from '../context/useCopilot';
 import { CROWDFUND_CONTRACT_ID } from '../config';
 import { BrowseCampaignsModal } from './CampaignModals';
 
+const REPO = 'https://github.com/HarK-github/EscrowCrowd_App';
+
 export function Navbar() {
-  const { pubKey, balance, connectWallet, disconnectWallet, activeContractId, globalCampaigns, setActiveContractId } = useStellar();
+  const { pubKey, balance, isConnecting, connectWallet, disconnectWallet, activeContractId, globalCampaigns, setActiveContractId } = useStellar();
   const { toggleChat, messages, workspaceView, setWorkspaceView } = useCopilot();
   const location = useLocation();
   const isDashboard = location.pathname === '/dashboard';
+  const isLanding = location.pathname === '/';
 
   const [isBrowseModalOpen, setIsBrowseModalOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
+  const campaigns = globalCampaigns ?? [];
   const activeTitle = activeContractId === CROWDFUND_CONTRACT_ID
     ? 'Official Campaign'
-    : globalCampaigns.find((c) => c.id === activeContractId)?.title || 'Custom Campaign';
+    : campaigns.find((c) => c.id === activeContractId)?.title || 'Custom Campaign';
 
   const hasDraft = messages.some((m) => !!m.draft);
 
@@ -32,8 +36,30 @@ export function Navbar() {
               </span>
             </Link>
 
+            {isLanding && (
+              <div className="hidden md:flex items-center gap-5 text-xs font-medium text-muted-foreground">
+                <a href="#flow" className="hover:text-foreground transition-colors">
+                  How it works
+                </a>
+                <a href="#live" className="hover:text-foreground transition-colors">
+                  Live campaigns
+                </a>
+                <a
+                  href={REPO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-foreground transition-colors"
+                >
+                  Source
+                </a>
+              </div>
+            )}
+
             {pubKey && !isDashboard && (
-              <Link to="/dashboard" className="px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+              <Link
+                to="/dashboard"
+                className="px-3 py-1.5 rounded-full text-xs font-semibold bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-foreground transition-colors"
+              >
                 Dashboard
               </Link>
             )}
@@ -171,9 +197,10 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={connectWallet}
-                className="bg-accent hover:bg-[#f7c96a] text-accent-foreground px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2"
+                disabled={isConnecting}
+                className="bg-accent hover:bg-[#f7c96a] text-accent-foreground px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 disabled:opacity-60"
               >
-                <Wallet size={14} /> Connect Wallet
+                <Wallet size={14} /> {isConnecting ? 'Connecting…' : 'Connect Wallet'}
               </button>
             )}
           </div>

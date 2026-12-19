@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useStellar } from '../context/StellarContext';
 import { useCopilot } from '../context/useCopilot';
 import { ContractInfoPanel } from '../components/ContractInfoPanel';
+import { Navbar } from '../components/Navbar';
 import { ASCII_HAND_LEFT, ASCII_HAND_RIGHT } from '../assets/asciiHands';
 import './landing.css';
 
@@ -111,12 +112,10 @@ export function LandingPage() {
     }
 
     // Scroll-driven motion, eased toward the real scroll position for a little inertia.
-    const nav = q<HTMLElement>('.nav');
     const hero = q<HTMLElement>('.hero__content');
     const leftHand = q<HTMLElement>('.hand--left');
     const rightHand = q<HTMLElement>('.hand--right');
     const render = (y: number) => {
-      nav?.classList.toggle('is-scrolled', y > 24);
       if (reduceMotion || !hero || !leftHand || !rightHand) return;
       const p = Math.min(1, Math.max(0, y / 680));
       const reach = p * (isMobile() ? 28 : 96);
@@ -166,25 +165,12 @@ export function LandingPage() {
   }, []);
 
   return (
-    <div className="accord" ref={rootRef}>
-      <div className="grain" aria-hidden="true" />
+    <div className="min-h-screen bg-[#121015] text-foreground flex flex-col">
+      <Navbar />
+      <div className="accord flex-1" ref={rootRef}>
+        <div className="grain" aria-hidden="true" />
 
-      <header className="nav">
-        <div className="nav__inner ac-container">
-          <a href="#top" className="nav__logo">Accord<em>.</em></a>
-          <nav className="nav__links" aria-label="Primary">
-            <a href="#flow">How it works</a>
-            <a href="#live">Live campaigns</a>
-            <button type="button" onClick={openChat}>AI Copilot</button>
-            <a href={REPO} target="_blank" rel="noopener noreferrer">Source</a>
-          </nav>
-          <button type="button" onClick={onPrimary} className="btn btn--primary nav__cta" disabled={isConnecting}>
-            {pubKey ? 'Dashboard' : 'Connect wallet'}
-          </button>
-        </div>
-      </header>
-
-      <main id="top">
+        <main id="top">
         <section className="hero">
           <div className="hero__atmo" aria-hidden="true" />
           <div className="hero__dots dots" aria-hidden="true" />
@@ -338,6 +324,7 @@ export function LandingPage() {
           </ul>
         </div>
       </footer>
+      </div>
     </div>
   );
 }

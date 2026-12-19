@@ -7,6 +7,8 @@ import { LandingPage } from './LandingPage';
 import { DashboardPage } from './DashboardPage';
 import { CopilotProvider } from '../context/CopilotContext';
 import { GlobalCopilotDock } from '../components/GlobalCopilotDock';
+import { TESTNET_NATIVE_SAC } from '../config';
+import { xlmToStroops } from '../hooks/useCrowdfundingContract';
 import * as UseStellarModule from '../context/StellarContext';
 
 global.IntersectionObserver = class IntersectionObserver {
@@ -64,7 +66,7 @@ describe('Frontend Tests', () => {
         deadline: Date.now() / 1000 + 3600,
         goal: 100,
         status: 'active',
-        token: 'XLM',
+        token: TESTNET_NATIVE_SAC,
         totalRaised: 50,
       },
       recentDonations: [],
@@ -101,7 +103,7 @@ describe('Frontend Tests', () => {
         deadline: Date.now() / 1000 + 3600,
         goal: 100,
         status: 'active',
-        token: 'XLM',
+        token: TESTNET_NATIVE_SAC,
         totalRaised: 75,
       },
       recentDonations: [],
@@ -157,7 +159,7 @@ describe('Frontend Tests', () => {
         deadline: Date.now() / 1000 + 3600,
         goal: 100,
         status: 'active',
-        token: 'XLM',
+        token: TESTNET_NATIVE_SAC,
         totalRaised: 50,
       },
       recentDonations: [],
@@ -210,7 +212,7 @@ describe('Frontend Tests', () => {
         deadline: Date.now() / 1000 + 3600,
         goal: 1000,
         status: 'active',
-        token: 'XLM',
+        token: TESTNET_NATIVE_SAC,
         totalRaised: 125,
       },
       recentDonations: mockDonations,
@@ -258,7 +260,7 @@ describe('Frontend Tests', () => {
         phase: 4,
         milestoneCount: 2,
         released: 0,
-        token: 'XLM',
+        token: TESTNET_NATIVE_SAC,
         totalRaised: 200,
       },
       recentDonations: [],
@@ -291,7 +293,7 @@ describe('Frontend Tests', () => {
         phase: 1,
         milestoneCount: 1,
         released: 0,
-        token: 'XLM',
+        token: TESTNET_NATIVE_SAC,
         totalRaised: 100,
       },
       recentDonations: [],
@@ -348,7 +350,7 @@ describe('Frontend Tests', () => {
     (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
       pubKey: 'GCREATOR',
       connectWallet: vi.fn(),
-      campaign: { creator: 'GCREATOR', deadline: 1, goal: 100, status: 'active', token: 'XLM', totalRaised: 20 },
+      campaign: { creator: 'GCREATOR', deadline: 1, goal: 100, status: 'active', token: TESTNET_NATIVE_SAC, totalRaised: 20 },
       recentDonations: [{ id: '1', donor: 'GCREATOR', amount: 5, timestamp: '' }],
       globalCampaigns: [{ id: 'CTEST', title: 'Solar', addedAt: 0 }],
       activeContractId: 'CTEST',
@@ -399,7 +401,7 @@ describe('Frontend Tests', () => {
         deadline: Math.floor(Date.now() / 1000) + 3600,
         goal: 100,
         status: 'active',
-        token: 'XLM',
+        token: TESTNET_NATIVE_SAC,
         totalRaised: 20,
       },
       recentDonations: [],
@@ -430,6 +432,47 @@ describe('Frontend Tests', () => {
     expect(screen.getByText(/Launch Milestone/i)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: /Campaign copilot/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/Message the copilot/i)).toBeInTheDocument();
+  });
+
+  test('xlmToStroops converts decimals exactly and rejects bad inputs', () => {
+    expect(xlmToStroops('2.01')).toBe(20_100_000n);
+    expect(xlmToStroops('0.0000001')).toBe(1n);
+    expect(xlmToStroops(10)).toBe(100_000_000n);
+    expect(() => xlmToStroops('1e30')).toThrow();
+    expect(() => xlmToStroops('0')).toThrow();
+    expect(() => xlmToStroops('-5')).toThrow();
+    expect(() => xlmToStroops('1.12345678')).toThrow();
+  });
+
+  test('DashboardPage blocks donations and warns on non-native token contracts', () => {
+    (UseStellarModule.useStellar as vi.Mock).mockReturnValue({
+      pubKey: 'GABC123...',
+      balance: '100',
+      campaign: {
+        creator: 'GXYZ',
+        deadline: Math.floor(Date.now() / 1000) + 3600,
+        goal: 100,
+        status: 'active',
+        token: 'CFAKETOKENCONTRACTID',
+        totalRaised: 50,
+      },
+      recentDonations: [],
+      fetchBalance: vi.fn(),
+      fetchCampaignState: vi.fn(),
+      customCampaigns: [],
+      globalCampaigns: [],
+      activeContractId: 'MOCK_CONTRACT_ID',
+    });
+
+    render(
+      <BrowserRouter>
+        <DashboardPage />
+      </BrowserRouter>
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/Unsupported token contract/i);
+    expect(screen.getByText('Donations disabled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Donate Now/i })).not.toBeInTheDocument();
   });
 });
 

@@ -22,7 +22,7 @@ import { ContractInfoPanel } from '../components/ContractInfoPanel';
 import { Navbar } from '../components/Navbar';
 import { MilestonePanel } from '../components/MilestonePanel';
 import { LaunchCampaignPanel } from '../components/CampaignModals';
-import { CROWDFUND_CONTRACT_ID, getExplorerContractUrl } from '../config';
+import { CROWDFUND_CONTRACT_ID, TESTNET_NATIVE_SAC, getExplorerContractUrl } from '../config';
 
 export function DashboardPage() {
   const {
@@ -106,7 +106,12 @@ export function DashboardPage() {
     return `${days} days left`;
   }, [campaign]);
 
+  const isUnsupportedToken = Boolean(campaign?.token && campaign.token !== TESTNET_NATIVE_SAC);
+
   const inlineError = useMemo(() => {
+    if (isUnsupportedToken) {
+      return 'Unsupported token contract — donations are blocked to protect your XLM.';
+    }
     if (campaign && campaign.status !== 'active') {
       return 'Campaign has ended.';
     }
@@ -119,7 +124,7 @@ export function DashboardPage() {
       }
     }
     return null;
-  }, [amount, balance, campaign, isGaslessMode]);
+  }, [amount, balance, campaign, isGaslessMode, isUnsupportedToken]);
 
   const isPending =
     isSubmitting || txStatus === 'preparing' || txStatus === 'signing' || txStatus === 'confirming';
@@ -219,6 +224,20 @@ export function DashboardPage() {
           {appError && (
             <div className="p-4 rounded-xl bg-red-500/15 border border-red-400/35 text-red-200 flex items-center text-sm">
               <span>{appError}</span>
+            </div>
+          )}
+
+          {isUnsupportedToken && workspaceView !== 'launch' && (
+            <div
+              role="alert"
+              className="p-4 rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 text-sm space-y-1"
+            >
+              <div className="font-semibold flex items-center gap-2">
+                <XCircle size={15} className="shrink-0" /> Unsupported token contract
+              </div>
+              <p className="text-xs text-red-200/90 break-all">
+                This campaign uses token <span className="font-mono">{campaign?.token}</span> instead of native testnet XLM. Do not donate — displayed amounts may not be real XLM.
+              </p>
             </div>
           )}
 
@@ -408,10 +427,19 @@ export function DashboardPage() {
                   <div className="p-6 border border-white/15 rounded-2xl bg-[#1b1720]/90 relative overflow-hidden shadow-xl">
                     <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-accent via-accent/40 to-transparent" />
                     <h2 className="text-base font-bold tracking-tight mb-4 flex items-center gap-2 text-foreground">
-                      <Send size={16} className="text-accent" /> {campaign && campaign.status !== 'active' ? 'Donations closed' : 'Make a Donation'}
+                      <Send size={16} className="text-accent" />{' '}
+                      {isUnsupportedToken
+                        ? 'Donations disabled'
+                        : campaign && campaign.status !== 'active'
+                        ? 'Donations closed'
+                        : 'Make a Donation'}
                     </h2>
 
-                    {campaign && campaign.status !== 'active' ? (
+                    {isUnsupportedToken ? (
+                      <p className="text-sm text-red-200/90">
+                        This campaign does not use native testnet XLM ({TESTNET_NATIVE_SAC.slice(0, 6)}…{TESTNET_NATIVE_SAC.slice(-4)}). Donations are blocked to prevent losing XLM.
+                      </p>
+                    ) : campaign && campaign.status !== 'active' ? (
                       <p className="text-sm text-muted-foreground">
                         This campaign is {campaign.status} and no longer accepts donations.
                         {campaign.status === 'failed' || campaign.status === 'cancelled'

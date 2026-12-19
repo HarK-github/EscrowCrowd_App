@@ -105,6 +105,23 @@ export const MS_STATUS_LABELS: Record<number, string> = {
 
 export const dummyAccount = (): Account => new Account(Keypair.random().publicKey(), '0');
 
+/**
+ * Converts a decimal XLM string (up to 7 fractional digits) into exact stroops (BigInt).
+ * Rejects scientific notation, negative values, and inputs with more than 7 decimals.
+ */
+export function xlmToStroops(input: string | number): bigint {
+  const raw = String(input ?? '').trim();
+  if (!/^\d+(\.\d{1,7})?$/.test(raw)) {
+    throw new Error('Enter a valid positive XLM amount with up to 7 decimal places.');
+  }
+  const [whole, frac = ''] = raw.split('.');
+  const stroops = BigInt(whole) * 10_000_000n + BigInt(frac.padEnd(7, '0'));
+  if (stroops <= 0n) {
+    throw new Error('Amount must be greater than 0 XLM.');
+  }
+  return stroops;
+}
+
 export const pollTransactionConfirmation = async (
   rpcSrv: typeof rpcServer,
   txHash: string,
@@ -424,43 +441,39 @@ export const useCrowdfundingContract = (activeContractId: string) => {
     []
   );
 
-  const donate = useCallback(
-    async (pubKey: string, amountStr: string, onStatusChange?: (msg: string) => void) => {
-      const parsedAmount = parseFloat(amountStr);
-      if (isNaN(parsedAmount) || parsedAmount <= 0) {
-        throw new Error('Donation amount must be greater than 0 XLM.');
+  const submitDonate = useCallback(
+    async (
+      pubKey: string,
+      amountStr: string,
+      useSponsor: boolean,
+      onStatusChange?: (msg: string) => void
+    ) => {
+      if (useSponsor && !BACKEND_URL) {
+        throw new Error('Backend URL not configured (VITE_BACKEND_URL).');
       }
+      const amountStroops = xlmToStroops(amountStr);
       if (onStatusChange) onStatusChange('Preparing transaction...');
       const contract = new Contract(activeContractId);
-      const amountStroops = Math.floor(parsedAmount * 10_000_000).toString();
       const operation = contract.call(
         'donate',
         nativeToScVal(pubKey, { type: 'address' }),
         nativeToScVal(amountStroops, { type: 'i128' })
       );
-      return runOp(pubKey, operation, false, onStatusChange);
+      return runOp(pubKey, operation, useSponsor, onStatusChange);
     },
     [activeContractId, runOp]
   );
 
+  const donate = useCallback(
+    (pubKey: string, amountStr: string, onStatusChange?: (msg: string) => void) =>
+      submitDonate(pubKey, amountStr, false, onStatusChange),
+    [submitDonate]
+  );
+
   const donateGasless = useCallback(
-    async (pubKey: string, amountStr: string, onStatusChange?: (msg: string) => void) => {
-      const parsedAmount = parseFloat(amountStr);
-      if (isNaN(parsedAmount) || parsedAmount <= 0) {
-        throw new Error('Donation amount must be greater than 0 XLM.');
-      }
-      if (!BACKEND_URL) throw new Error('Backend URL not configured (VITE_BACKEND_URL).');
-      if (onStatusChange) onStatusChange('Preparing transaction...');
-      const contract = new Contract(activeContractId);
-      const amountStroops = Math.floor(parsedAmount * 10_000_000).toString();
-      const operation = contract.call(
-        'donate',
-        nativeToScVal(pubKey, { type: 'address' }),
-        nativeToScVal(amountStroops, { type: 'i128' })
-      );
-      return runOp(pubKey, operation, true, onStatusChange);
-    },
-    [activeContractId, runOp]
+    (pubKey: string, amountStr: string, onStatusChange?: (msg: string) => void) =>
+      submitDonate(pubKey, amountStr, true, onStatusChange),
+    [submitDonate]
   );
 
   const finalizeCampaign = useCallback(
@@ -639,7 +652,7 @@ export function useFactoryContract() {
     ): Promise<string> => {
       setIsSubmitting(true);
       try {
-        const goalStroops = BigInt(Math.floor(params.goalXlm * 10_000_000));
+        const goalStroops = xlmToStroops(params.goalXlm);
         const nowSec = Math.floor(Date.now() / 1000);
         const deadlineSec = nowSec + Math.max(30, params.durationMinutes * 60);
 

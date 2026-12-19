@@ -36,7 +36,6 @@
 .accord h1 em,
 .accord h2 em,
 .accord h3 em,
-.accord .nav__logo em,
 .accord .footer__mark em {
   font-family: var(--serif);
   font-style: italic;
@@ -87,62 +86,14 @@
 .accord .btn--ghost { background: rgba(255, 255, 255, 0.08); color: var(--ink); }
 .accord .btn--ghost:hover { background: rgba(255, 255, 255, 0.14); }
 
-/* ─── Navigation ───────────────────────────────────────────────── */
-.accord .nav {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 50;
-  padding: 32px 0;
-  transition: padding 0.6s var(--ease), background-color 0.6s var(--ease),
-    box-shadow 0.6s var(--ease);
-}
-/* Scrolled: the bar itself stays transparent and the inner row becomes a floating pill. */
-.accord .nav.is-scrolled { padding: 14px 0; }
-.accord .nav__inner {
-  border-radius: 9999px;
-  transition: background-color 0.6s var(--ease), padding 0.6s var(--ease), width 0.6s var(--ease),
-    box-shadow 0.6s var(--ease);
-}
-.accord .nav.is-scrolled .nav__inner {
-  width: min(960px, 100% - 32px);
-  padding: 8px 8px 8px 24px;
-  background: rgba(24, 14, 12, 0.82);
-  box-shadow: 0 12px 40px -16px rgba(0, 0, 0, 0.7);
-}
-.accord .nav__inner {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 24px;
-}
-.accord .nav__logo { font-size: 22px; font-weight: 900; letter-spacing: -0.055em; color: var(--ink); }
-.accord .nav__links { display: flex; gap: 40px; }
-.accord .nav__links a,
-.accord .nav__links button {
-  font-size: 15px;
-  font-weight: 400;
-  font-variant: all-small-caps;
-  letter-spacing: 0.12em;
-  color: var(--ink-60);
-  background: none;
-  border: none;
-  padding: 0;
-  font-family: inherit;
-  cursor: pointer;
-  transition: color 0.5s var(--ease);
-}
-.accord .nav__links a:hover,
-.accord .nav__links button:hover { color: var(--ink); }
-.accord .nav__cta { justify-self: end; padding: 10px 22px; }
-
 /* ─── Hero ─────────────────────────────────────────────────────── */
 .accord .hero {
   position: relative;
-  min-height: 100vh;
-  min-height: 100svh;
+  min-height: calc(100vh - 60px);
+  min-height: calc(100svh - 60px);
   display: grid;
   place-items: center;
-  padding: 160px 0 120px;
+  padding: 96px 0 112px;
   overflow: hidden;
   text-align: center;
 }
@@ -371,8 +322,6 @@
 
 /* ─── Responsive ───────────────────────────────────────────────── */
 @media (max-width: 860px) {
-  .accord .nav__inner { grid-template-columns: 1fr auto; }
-  .accord .nav__links { display: none; } /* shortcut: no mobile menu; add one if the page grows past three links */
   .accord .logos { grid-template-columns: repeat(2, 1fr); }
   .accord .features__head { grid-template-columns: 1fr; gap: 20px; }
   .accord .row { padding: 24px 0; }
