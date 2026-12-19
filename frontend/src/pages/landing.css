@@ -89,11 +89,11 @@
 /* ─── Hero ─────────────────────────────────────────────────────── */
 .accord .hero {
   position: relative;
-  min-height: calc(100vh - 60px);
-  min-height: calc(100svh - 60px);
+  min-height: 100vh;
+  min-height: 100svh;
   display: grid;
   place-items: center;
-  padding: 96px 0 112px;
+  padding: 136px 0 112px;
   overflow: hidden;
   text-align: center;
 }

@@ -220,7 +220,7 @@ export function DashboardPage() {
       <div className="z-10 relative flex-1 flex flex-col w-full">
         <Navbar />
 
-        <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+        <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-8 space-y-10">
           {appError && (
             <div className="p-4 rounded-xl bg-red-500/15 border border-red-400/35 text-red-200 flex items-center text-sm">
               <span>{appError}</span>
