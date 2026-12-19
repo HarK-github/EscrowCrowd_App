@@ -7,9 +7,9 @@ import { useStellar } from '../context/StellarContext';
 export type { CopilotDraft };
 
 const STARTER_PROMPTS = [
-  'When can backers veto a milestone?',
-  "What's the status of this campaign?",
-  'Plan a 3-week sprint to add Soroban event indexing to our SDK, about 400 XLM',
+  'when can backers veto a milestone?',
+  "what's the status of this campaign?",
+  'need a 3 week escrow plan for adding soroban event indexing to our js sdk. budget is 2500 xlm, split into 2 milestones',
 ];
 
 interface CopilotChatProps {
@@ -156,7 +156,7 @@ export function CopilotChat({
                     type="button"
                     disabled={blocked}
                     onClick={() => sendMessage(prompt)}
-                    className="text-left text-xs px-3 py-2.5 rounded-xl bg-[#27222c] hover:bg-[#312b38] border border-white/15 hover:border-accent/50 text-foreground transition-colors flex items-center justify-between gap-2 group"
+                    className="text-left text-xs px-3 py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-accent/40 text-foreground/90 transition-colors flex items-center justify-between gap-2 group"
                   >
                     <span className="line-clamp-2">{prompt}</span>
                     <ArrowUpRight size={14} className="text-muted-foreground group-hover:text-accent shrink-0 transition-colors" />
@@ -169,17 +169,17 @@ export function CopilotChat({
           messages.map((m, i) => (
             <div key={i} className={m.role === 'user' ? 'flex justify-end' : ''}>
               <div
-                className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed max-w-[94%] ${
+                className={
                   m.role === 'user'
-                    ? 'bg-accent text-accent-foreground font-medium rounded-br-sm'
-                    : 'bg-[#27222c] border border-white/15 text-foreground rounded-bl-sm'
-                }`}
+                    ? 'rounded-2xl rounded-br-sm px-3.5 py-2 text-sm leading-relaxed max-w-[88%] bg-accent text-accent-foreground font-medium'
+                    : 'text-sm leading-relaxed text-foreground/95 space-y-2.5 py-1'
+                }
               >
                 <p>{m.content}</p>
                 {m.draft && (
-                  <div className="mt-3 p-3 rounded-xl bg-[#141117] border border-accent/35 space-y-2 text-xs">
+                  <div className="border-l-2 border-accent/70 pl-3.5 py-1 space-y-2 text-xs">
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="font-semibold text-foreground text-sm">{m.draft.title}</p>
+                      <p className="font-semibold text-foreground text-sm leading-snug">{m.draft.title}</p>
                       <span className="font-mono text-accent font-semibold shrink-0">{m.draft.goalXlm} XLM</span>
                     </div>
                     <div className="space-y-1.5 text-muted-foreground">
@@ -188,7 +188,7 @@ export function CopilotChat({
                           <span className="text-foreground font-medium">
                             {j + 1}. {ms.title}
                           </span>{' '}
-                          <span className="font-mono text-accent">({ms.percent}%)</span> — needs{' '}
+                          <span className="font-mono text-accent">({ms.percent}%)</span> —{' '}
                           {ms.checklist.join(', ')}
                         </p>
                       ))}
@@ -216,9 +216,9 @@ export function CopilotChat({
         )}
       </div>
 
-      {/* Attached campaign documents bar */}
+      {/* Attached campaign documents strip (flat hairline, no extra card box) */}
       {documents.length > 0 && (
-        <div className="rounded-xl bg-[#151218] border border-white/15 p-2.5 space-y-2">
+        <div className="border-t border-white/10 pt-2.5 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <label className="inline-flex items-center gap-2 text-[11px] text-foreground cursor-pointer select-none">
               <input
@@ -270,7 +270,7 @@ export function CopilotChat({
 
       <div className={`flex gap-2 ${compact ? 'pt-3 border-t border-white/10' : ''}`}>
         <label
-          className={`px-3 rounded-xl bg-[#27222c] hover:bg-[#312b38] border border-white/15 text-foreground cursor-pointer flex items-center justify-center shrink-0 transition-colors ${
+          className={`px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-foreground cursor-pointer flex items-center justify-center shrink-0 transition-colors ${
             documents.length >= 5 || uploadingDoc || locked ? 'opacity-45 pointer-events-none' : ''
           }`}
           title="Attach proposal/quote PDF or image (max 5)"
@@ -303,14 +303,14 @@ export function CopilotChat({
             locked ? 'Connect a wallet to chat…' : messages.length ? 'Ask a question or request edits…' : 'Ask a question or describe your project…'
           }
           aria-label="Message the copilot"
-          className="flex-1 bg-[#141117] border border-white/20 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-accent text-foreground placeholder:text-muted-foreground/75"
+          className="flex-1 bg-white/[0.04] border border-white/10 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-accent/70 focus:bg-white/[0.06] text-foreground placeholder:text-muted-foreground/65 transition-colors"
         />
         <button
           type="button"
           onClick={() => sendMessage()}
           disabled={blocked || !input.trim()}
           aria-label="Send"
-          className="px-3.5 rounded-xl bg-accent hover:bg-[#f7c96a] text-accent-foreground font-semibold disabled:opacity-40 transition-colors flex items-center justify-center shrink-0"
+          className="px-3 rounded-lg bg-accent hover:bg-[#f7c96a] text-accent-foreground font-semibold disabled:opacity-40 transition-colors flex items-center justify-center shrink-0"
         >
           <Send size={15} />
         </button>

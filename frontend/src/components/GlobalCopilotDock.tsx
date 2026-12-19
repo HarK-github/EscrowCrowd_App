@@ -47,7 +47,7 @@ export function GlobalCopilotDock() {
       {isOpen && (
         <aside
           aria-label="Always-available AI Copilot"
-          className={`animate-copilot-in fixed bottom-5 right-5 z-[80] flex flex-col rounded-2xl bg-background/95 border border-white/20 shadow-[0_28px_90px_-16px_rgba(0,0,0,0.9)] backdrop-blur-2xl overflow-hidden transition-[width,height] duration-300 ease-out ${
+          className={`animate-copilot-in fixed bottom-5 right-5 z-[80] flex flex-col rounded-2xl bg-[#16131c]/95 border border-white/12 shadow-[0_24px_80px_-16px_rgba(0,0,0,0.9)] backdrop-blur-2xl overflow-hidden transition-[width,height] duration-300 ease-out ${
             expanded
               ? 'w-[min(540px,calc(100vw-32px))] h-[min(680px,calc(100vh-40px))]'
               : messages.length === 0
@@ -55,7 +55,7 @@ export function GlobalCopilotDock() {
               : 'w-[min(400px,calc(100vw-24px))] h-[min(560px,calc(100vh-40px))]'
           }`}
         >
-          <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-card/90">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-white/[0.02]">
             <div className="flex items-center gap-2.5">
               <span className="w-7 h-7 rounded-lg bg-accent/20 border border-accent/45 text-accent flex items-center justify-center">
                 <MessagesSquare size={14} />

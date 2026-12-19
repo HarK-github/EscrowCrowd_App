@@ -15,6 +15,10 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
+
   html, body {
     background-color: var(--color-background);
     color: var(--color-foreground);
@@ -24,6 +28,41 @@
   }
 
   h1, h2, h3 { letter-spacing: -0.03em; }
+
+  /* Sleek Accord scrollbar (WebKit/Chromium + Firefox fallback) */
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(250, 245, 240, 0.16);
+    border-radius: 9999px;
+    transition: background-color 0.2s ease;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(242, 185, 75, 0.55);
+  }
+
+  *::-webkit-scrollbar-thumb:active {
+    background: rgba(242, 185, 75, 0.8);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(250, 245, 240, 0.18) transparent;
+    }
+  }
 }
 
 .liquid-glass {

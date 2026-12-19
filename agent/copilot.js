@@ -75,9 +75,11 @@ async function callCopilotLlm(prompt, docFiles = []) {
     'Choose a mode. Use "qa" to answer questions about how Accord works or about the active campaign; never invent a plan in qa mode. ' +
     'Use "draft" only when the creator asks to plan, build, structure, change or update a campaign, or to draft from documents. ' +
     'When a current draft is given and the creator asks for changes, apply only the requested edits and keep every other field as it is. ' +
+    'Write like a pragmatic developer or founder, not corporate marketing copy. Avoid buzzwords (like "robust", "capabilities", "seamless", "empower", "structured around", "comprehensive"). ' +
+    'Keep titles short, descriptions direct, and checklist items punchy and scannable (e.g. "PR merged on main", "testnet tests passing", "npm package published", "README examples"). ' +
     'Drafts need realistic budgets, clear deliverables and verifiable evidence checklists. ' +
-    'Respond ONLY with JSON. qa: {"mode":"qa","reply":"a short, accurate answer"}. ' +
-    'draft: {"mode":"draft","reply":"one or two friendly sentences explaining the plan","title":"...","description":"...","goalXlm":100,"milestones":[{"title":"...","amount_bps":5000,"due_offset_hours":72,"checklist":["invoice","photo_proof"]}]}';
+    'Respond ONLY with JSON. qa: {"mode":"qa","reply":"a short, direct answer"}. ' +
+    'draft: {"mode":"draft","reply":"one short, casual sentence summarizing the plan","title":"...","description":"...","goalXlm":2500,"milestones":[{"title":"...","amount_bps":5000,"due_offset_hours":240,"checklist":["PR merged on main","testnet tests passing"]}]}';
 
   const request = docFiles.length > 0
     ? {

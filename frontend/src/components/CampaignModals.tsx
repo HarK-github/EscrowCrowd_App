@@ -221,10 +221,10 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
 
   const [title, setTitle] = useState(initialDraft?.title ?? '');
   const [description, setDescription] = useState(initialDraft?.description ?? '');
-  const [goal, setGoal] = useState(initialDraft ? String(initialDraft.goalXlm) : '100');
-  const [duration, setDuration] = useState('10');
-  const [durationUnit, setDurationUnit] = useState('minutes');
-  const [vetoWindowSecs, setVetoWindowSecs] = useState('300');
+  const [goal, setGoal] = useState(initialDraft ? String(initialDraft.goalXlm) : '2500');
+  const [duration, setDuration] = useState('3');
+  const [durationUnit, setDurationUnit] = useState('days');
+  const [vetoWindowSecs, setVetoWindowSecs] = useState('86400');
   const [verifierAddress, setVerifierAddress] = useState(DEFAULT_VERIFIER_ADDRESS);
   const [milestones, setMilestones] = useState<WizardMilestone[]>(
     initialDraft?.milestones?.length
@@ -236,16 +236,16 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
         }))
       : [
           {
-            title: 'Milestone 1: Prototype & Invoice',
-            percent: '40',
-            dueOffsetMinutes: '60',
-            checklistText: 'invoice, photo_proof',
+            title: 'Core Indexer & RPC Parsing',
+            percent: '50',
+            dueOffsetMinutes: '14400',
+            checklistText: 'PR merged on main, testnet RPC tests passing',
           },
           {
-            title: 'Milestone 2: Final Delivery',
-            percent: '60',
-            dueOffsetMinutes: '120',
-            checklistText: 'delivery_receipt, final_report',
+            title: 'SDK Methods & NPM Release',
+            percent: '50',
+            dueOffsetMinutes: '15840',
+            checklistText: 'npm package published, README examples',
           },
         ]
   );
@@ -377,15 +377,15 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
   };
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+    <section className="space-y-8 max-w-3xl">
+      <div className="flex flex-wrap items-end justify-between gap-3 pb-5 border-b border-white/10">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground">
+          <h2 className="text-2xl sm:text-3xl font-black tracking-[-0.04em] flex items-center gap-2.5 text-foreground">
             <Rocket size={20} className="text-accent" /> Launch Milestone{' '}
             <span className="font-serif italic font-normal text-accent">Campaign</span>
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Need help structuring milestones? Ask <strong className="text-foreground">Copilot</strong> in the bottom-right corner.
+            Stuck on scope or splits? Draft it in Copilot below.
           </p>
         </div>
         {onCancel && (
@@ -393,14 +393,14 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
             type="button"
             onClick={onCancel}
             disabled={isSubmitting}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
-            <ArrowLeft size={13} /> Back to Campaign
+            <ArrowLeft size={13} /> Back to campaign
           </button>
         )}
       </div>
 
-      <div className="rounded-2xl bg-[#1b1720]/90 border border-white/15 p-6 shadow-xl">
+      <div>
         {successContractId ? (
           <div className="flex flex-col items-center justify-center text-center py-8 max-w-md mx-auto">
             <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mb-4 text-emerald-300">
@@ -449,37 +449,37 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
         ) : (
           <form onSubmit={handleDeploy} className="flex flex-col gap-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Campaign Title
               </label>
               <input
                 type="text"
                 required
-                placeholder="e.g., Solar Microgrid Pilot"
+                placeholder="Soroban Event Indexer (JS SDK)"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={isSubmitting}
-                className="w-full bg-[#141117] border border-white/20 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent text-foreground placeholder:text-muted-foreground/70"
+                className="w-full bg-white/[0.04] border border-white/10 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-accent/70 focus:bg-white/[0.06] text-foreground placeholder:text-muted-foreground/60 transition-colors"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Description
               </label>
               <textarea
                 rows={2}
-                placeholder="What are you building and how will funds be used?"
+                placeholder="What you're building, scope, and what counts as done."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 disabled={isSubmitting}
-                className="w-full bg-[#141117] border border-white/20 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent text-foreground placeholder:text-muted-foreground/70"
+                className="w-full bg-white/[0.04] border border-white/10 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-accent/70 focus:bg-white/[0.06] text-foreground placeholder:text-muted-foreground/60 transition-colors"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                   Goal (XLM)
                 </label>
                 <input
@@ -489,12 +489,12 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                   value={goal}
                   onChange={(e) => setGoal(e.target.value)}
                   disabled={isSubmitting}
-                  className="w-full bg-[#141117] border border-white/20 rounded-xl px-3.5 py-2.5 text-sm text-foreground font-mono"
+                  className="w-full bg-white/[0.04] border border-white/10 rounded-lg px-3.5 py-2.5 text-sm text-foreground font-mono focus:outline-none focus:border-accent/70 transition-colors"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                   Funding Window
                 </label>
                 <div className="flex gap-1.5">
@@ -505,13 +505,13 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                     value={duration}
                     onChange={(e) => setDuration(e.target.value)}
                     disabled={isSubmitting}
-                    className="w-1/2 bg-[#141117] border border-white/20 rounded-xl px-3 py-2.5 text-sm text-foreground font-mono"
+                    className="w-1/2 bg-white/[0.04] border border-white/10 rounded-lg px-3 py-2.5 text-sm text-foreground font-mono focus:outline-none focus:border-accent/70 transition-colors"
                   />
                   <select
                     value={durationUnit}
                     onChange={(e) => setDurationUnit(e.target.value)}
                     disabled={isSubmitting}
-                    className="w-1/2 bg-[#141117] border border-white/20 rounded-xl px-2 py-2.5 text-sm text-foreground"
+                    className="w-1/2 bg-white/[0.04] border border-white/10 rounded-lg px-2 py-2.5 text-sm text-foreground focus:outline-none focus:border-accent/70 transition-colors"
                   >
                     <option value="minutes" className="bg-card">Mins</option>
                     <option value="hours" className="bg-card">Hours</option>
@@ -521,7 +521,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                   Veto Window (sec)
                 </label>
                 <input
@@ -531,13 +531,13 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                   value={vetoWindowSecs}
                   onChange={(e) => setVetoWindowSecs(e.target.value)}
                   disabled={isSubmitting}
-                  className="w-full bg-[#141117] border border-white/20 rounded-xl px-3.5 py-2.5 text-sm text-foreground font-mono"
+                  className="w-full bg-white/[0.04] border border-white/10 rounded-lg px-3.5 py-2.5 text-sm text-foreground font-mono focus:outline-none focus:border-accent/70 transition-colors"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Verifier Address
               </label>
               <input
@@ -546,7 +546,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                 value={verifierAddress}
                 onChange={(e) => setVerifierAddress(e.target.value)}
                 disabled={isSubmitting}
-                className="w-full bg-[#141117] border border-white/20 rounded-xl px-3.5 py-2.5 text-xs font-mono text-foreground"
+                className="w-full bg-white/[0.04] border border-white/10 rounded-lg px-3.5 py-2.5 text-xs font-mono text-foreground focus:outline-none focus:border-accent/70 transition-colors"
               />
             </div>
 
@@ -640,10 +640,18 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
               </div>
 
               <div className="divide-y divide-white/10 border-t border-white/10">
-                {milestones.map((m, idx) => (
+                {milestones.map((m, idx) => {
+                  const mins = parseInt(m.dueOffsetMinutes, 10) || 0;
+                  const humanDue =
+                    mins >= 1440
+                      ? `≈ ${(mins / 1440).toFixed(mins % 1440 === 0 ? 0 : 1)}d`
+                      : mins >= 60
+                      ? `≈ ${(mins / 60).toFixed(mins % 60 === 0 ? 0 : 1)}h`
+                      : `${mins}m`;
+                  return (
                   <div
                     key={idx}
-                    className="py-3.5 space-y-2.5"
+                    className="py-4 space-y-2.5"
                   >
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-mono text-accent font-semibold">#{idx + 1}</span>
@@ -652,7 +660,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                         value={m.title}
                         onChange={(e) => updateMilestone(idx, 'title', e.target.value)}
                         placeholder="Milestone title"
-                        className="flex-1 bg-[#141117] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-foreground"
+                        className="flex-1 bg-white/[0.04] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-accent/70 transition-colors"
                       />
                       <input
                         type="number"
@@ -660,7 +668,7 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                         max="100"
                         value={m.percent}
                         onChange={(e) => updateMilestone(idx, 'percent', e.target.value)}
-                        className="w-16 bg-[#141117] border border-white/15 rounded-lg px-2 py-1.5 text-xs text-foreground font-mono"
+                        className="w-16 bg-white/[0.04] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:border-accent/70 transition-colors"
                         title="Share %"
                       />
                       <span className="text-xs text-muted-foreground">%</span>
@@ -674,13 +682,13 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input
                         type="text"
                         value={m.checklistText}
                         onChange={(e) => updateMilestone(idx, 'checklistText', e.target.value)}
-                        placeholder="Checklist (comma-separated, e.g. invoice, photo)"
-                        className="bg-[#141117] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-foreground"
+                        placeholder="Deliverables (e.g. PR merged, tests passing)"
+                        className="bg-white/[0.04] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-accent/70 transition-colors"
                       />
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span>Due +</span>
@@ -691,13 +699,14 @@ export function LaunchCampaignPanel({ initialDraft, onCancel, onSuccess }: Launc
                           onChange={(e) =>
                             updateMilestone(idx, 'dueOffsetMinutes', e.target.value)
                           }
-                          className="w-20 bg-[#141117] border border-white/15 rounded-lg px-2 py-1 text-xs text-foreground font-mono"
+                          className="w-20 bg-white/[0.04] border border-white/10 rounded-lg px-2 py-1 text-xs text-foreground font-mono focus:outline-none focus:border-accent/70 transition-colors"
                         />
-                        <span>mins after previous</span>
+                        <span>min ({humanDue})</span>
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
