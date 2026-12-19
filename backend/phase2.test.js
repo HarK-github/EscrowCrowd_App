@@ -18,6 +18,7 @@ import {
   validateManifestBody,
   MAX_UPLOAD_BYTES,
   addBufferToIpfs,
+  fetchBufferFromIpfs,
 } from './ipfs.js';
 import {
   ALLOWED_FUNCTIONS,
@@ -25,7 +26,16 @@ import {
   validateInnerTx,
 } from './sponsor.js';
 import { createApp, pollEventsOnce, handleContractEvent } from './server.js';
-import { resetMemoryStore, getCursor, setCursor, getDonors, getPendingVerifyJobs } from './store.js';
+import {
+  resetMemoryStore,
+  getCursor,
+  setCursor,
+  getDonors,
+  getPendingVerifyJobs,
+  addKnownContract,
+  replaceKnownContracts,
+  getKnownContracts,
+} from './store.js';
 
 async function withServer(deps, fn) {
   resetMemoryStore();
@@ -306,6 +316,7 @@ test('indexer_resumes_from_cursor: polls from the saved ledger and only advances
     targets: new Set([campaign]),
     factoryId: null,
     fetchLatestLedgerSeq: async () => 520,
+    getHealth: async () => ({ oldestLedger: 1 }),
     getEvents: async (req) => {
       requests.push(req);
       return { events: [{ type: 'contract', id: 'e1' }, { type: 'contract', id: 'e2', inSuccessfulContractCall: false }] };
@@ -321,6 +332,7 @@ test('indexer_resumes_from_cursor: polls from the saved ledger and only advances
     targets: new Set([campaign]),
     factoryId: null,
     fetchLatestLedgerSeq: async () => 540,
+    getHealth: async () => ({ oldestLedger: 1 }),
     getEvents: async () => {
       throw new Error('RPC down');
     },
@@ -415,6 +427,7 @@ test('indexer pages past 100 events and polls a campaign registered in the same 
     factoryId: factory,
     targets,
     fetchLatestLedgerSeq: async () => 710,
+    getHealth: async () => ({ oldestLedger: 1 }),
     getEvents: async (req) => {
       requests.push(req);
       const ids = req.filters[0].contractIds;
@@ -599,4 +612,66 @@ test('campaign metadata accepts optional documents and rejects bad ones', () => 
   assert.equal(validateManifestBody({ ...meta, documents: [{ ...doc, extra: 1 }] }).valid, false);
   assert.equal(validateManifestBody({ ...meta, documents: Array(6).fill(doc) }).valid, false);
   assert.equal(validateManifestBody({ ...meta, other: 1 }).valid, false);
+});
+
+test('fetchBufferFromIpfs refuses oversized Content-Length and oversized streamed bodies', async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    // Declared Content-Length over limit
+    globalThis.fetch = async () => ({
+      ok: true,
+      headers: new Headers({ 'content-length': '2000', 'content-type': 'application/octet-stream' }),
+      body: null,
+    });
+    await assert.rejects(
+      () => fetchBufferFromIpfs('bafybig1', { maxBytes: 1000 }),
+      (err) => err.code === 'IPFS_TOO_LARGE'
+    );
+
+    // Chunked stream exceeding limit without Content-Length header
+    let cancelled = false;
+    globalThis.fetch = async () => ({
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/octet-stream' }),
+      body: new ReadableStream({
+        pull(controller) {
+          controller.enqueue(new Uint8Array(600));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    });
+    await assert.rejects(
+      () => fetchBufferFromIpfs('bafybig2', { maxBytes: 1000 }),
+      (err) => err.code === 'IPFS_TOO_LARGE'
+    );
+    assert.equal(cancelled, true);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('pollEventsOnce clamps stale cursor to RPC oldestLedger and replaceKnownContracts drops stale IDs', async () => {
+  resetMemoryStore();
+  await addKnownContract('CSTALE');
+  await replaceKnownContracts(['CFACTORY1']);
+  assert.deepEqual(await getKnownContracts(), ['CFACTORY1']);
+
+  await setCursor(100);
+  const requests = [];
+  await pollEventsOnce({
+    targets: new Set(['CFACTORY1']),
+    factoryId: null,
+    fetchLatestLedgerSeq: async () => 5000,
+    getHealth: async () => ({ oldestLedger: 4500 }),
+    getEvents: async (req) => {
+      requests.push(req);
+      return { events: [] };
+    },
+  });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].startLedger, 4500);
+  assert.equal(requests[0].endLedger, 5001);
+  assert.equal(await getCursor(), 5000);
 });

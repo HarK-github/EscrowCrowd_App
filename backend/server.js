@@ -33,6 +33,7 @@ import {
   getFileHashCampaign,
   markFileHash,
   addKnownContract,
+  replaceKnownContracts,
   getKnownContracts,
   getPendingVerifyJobs,
   ackPendingVerifyJob,
@@ -164,6 +165,9 @@ export function createApp(deps = {}) {
       if (!sniffed) res.setHeader('Content-Security-Policy', 'sandbox'); // not on PDFs: breaks Chrome's viewer
       return res.send(buffer);
     } catch (err) {
+      if (err?.code === 'IPFS_TOO_LARGE') {
+        return res.status(413).json({ error: err.message });
+      }
       return res.status(404).json({ error: err.message || 'CID not found on IPFS' });
     }
   });
@@ -324,6 +328,8 @@ async function syncFactoryCampaigns() {
   const factoryId = process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
   if (!factoryId) return;
   const PAGE = 100;
+  const synced = [];
+  let loadedAnyPage = false;
   try {
     const contract = new Contract(factoryId);
     for (let offset = 0; ; offset += PAGE) {
@@ -346,12 +352,27 @@ async function syncFactoryCampaigns() {
       if (!rpc.Api.isSimulationSuccess(sim) || !sim.result?.retval) break;
       const addresses = scValToNative(sim.result.retval);
       if (!Array.isArray(addresses)) break;
+      loadedAnyPage = true;
       for (const addr of addresses) {
-        activeCampaigns.add(addr);
-        await addKnownContract(addr);
+        if (typeof addr === 'string' && StrKey.isValidContract(addr)) {
+          synced.push(addr);
+        }
       }
       if (addresses.length < PAGE) break;
     }
+
+    if (!loadedAnyPage) return;
+
+    const officialId = process.env.CROWDFUND_CONTRACT_ID;
+    if (officialId && StrKey.isValidContract(officialId) && !synced.includes(officialId)) {
+      synced.push(officialId);
+    }
+
+    activeCampaigns.clear();
+    for (const addr of synced) {
+      activeCampaigns.add(addr);
+    }
+    await replaceKnownContracts(synced);
   } catch (err) {
     console.warn('[Indexer] Failed to sync factory campaigns:', err.message);
   }
@@ -379,10 +400,12 @@ async function checkSponsorBalance() {
 io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
 
-  socket.on('subscribe_campaign', async (contractId) => {
+  socket.on('subscribe_campaign', (contractId) => {
+    if (typeof contractId !== 'string' || !StrKey.isValidContract(contractId)) {
+      return;
+    }
+    // Join the Socket.IO room only; never trust client input for indexing or fee sponsorship.
     socket.join(contractId);
-    activeCampaigns.add(contractId);
-    await addKnownContract(contractId);
     console.log(`Socket ${socket.id} subscribed to ${contractId}`);
   });
 
@@ -511,6 +534,7 @@ async function fetchLatestLedgerSeq() {
 // deps lets tests stub the RPC; production calls it with none.
 async function pollEventsOnce(deps = {}) {
   const latestLedger = deps.fetchLatestLedgerSeq ?? fetchLatestLedgerSeq;
+  const getHealth = deps.getHealth ?? (() => rpcServer.getHealth());
   const getEvents = deps.getEvents ?? ((req) => rpcServer.getEvents(req));
   const onEvent = deps.handleContractEvent ?? handleContractEvent;
   const factoryId = 'factoryId' in deps ? deps.factoryId : process.env.FACTORY_CONTRACT_ID || FACTORY_CONTRACT_ID;
@@ -522,12 +546,25 @@ async function pollEventsOnce(deps = {}) {
     const currentSeq = await latestLedger();
     if (!currentSeq) return;
 
+    let oldestLedger = 0;
+    try {
+      const health = await getHealth();
+      if (health?.oldestLedger) oldestLedger = Number(health.oldestLedger);
+    } catch (err) {
+      console.warn('[Indexer] Could not fetch RPC oldestLedger:', err.message);
+    }
+
     let lastCheckedLedger = await getCursor();
     if (lastCheckedLedger === 0) {
       lastCheckedLedger = Math.max(1, currentSeq - 10);
     }
+    let startLedger = lastCheckedLedger + 1;
+    if (oldestLedger > 0 && startLedger < oldestLedger) {
+      console.warn(`[Indexer] Cursor ${lastCheckedLedger} fell behind RPC oldestLedger ${oldestLedger}; skipping ahead.`);
+      startLedger = oldestLedger;
+    }
 
-    if (currentSeq > lastCheckedLedger) {
+    if (currentSeq >= startLedger) {
       // Campaigns registered (factory "reg") during this pass are picked up in the same pass,
       // from the same start ledger, so their first donations aren't skipped by the cursor.
       const polled = new Set();
@@ -538,7 +575,7 @@ async function pollEventsOnce(deps = {}) {
         chunk.forEach((id) => polled.add(id));
         const filters = [{ type: 'contract', contractIds: chunk }];
         // endLedger is exclusive: stop at currentSeq so the next pass starts exactly after it.
-        let req = { startLedger: lastCheckedLedger + 1, endLedger: currentSeq + 1, filters, limit: LIMIT };
+        let req = { startLedger, endLedger: currentSeq + 1, filters, limit: LIMIT };
         for (;;) {
           const eventsRes = await getEvents(req);
           const events = eventsRes?.events ?? [];
@@ -573,7 +610,16 @@ if (isEntrypoint) {
     await checkSponsorBalance();
     await syncFactoryCampaigns();
     setInterval(checkSponsorBalance, 5 * 60 * 1000);
-    setInterval(pollEventsOnce, 5000);
+    const schedulePoll = () => {
+      setTimeout(async () => {
+        try {
+          await pollEventsOnce();
+        } finally {
+          schedulePoll();
+        }
+      }, 5000);
+    };
+    schedulePoll();
     if (process.env.DISABLE_AGENT !== 'true') {
       if (!process.env.BACKEND_URL) {
         process.env.BACKEND_URL = `http://127.0.0.1:${PORT}`;

@@ -183,95 +183,11 @@ export function validateManifestBody(body) {
   return { valid: true, kind: 'metadata' };
 }
 
-export function getIpfsApiUrl() {
-  return (process.env.IPFS_API_URL || 'http://127.0.0.1:5001').replace(/\/+$/, '');
-}
-
-export function getIpfsGatewayUrl() {
-  return (process.env.IPFS_GATEWAY_URL || 'http://127.0.0.1:8080/ipfs').replace(/\/+$/, '');
-}
-
-// Pinata (hosted IPFS): used for uploads when PINATA_JWT, or PINATA_API_KEY + PINATA_API_SECRET, is set.
-const PINATA_PIN_URL = 'https://api.pinata.cloud/pinning/pinFileToIPFS';
-export function pinataHeaders(env = process.env) {
-  const jwt = env.PINATA_JWT?.trim();
-  if (jwt) return { Authorization: `Bearer ${jwt}` };
-  const key = env.PINATA_API_KEY?.trim();
-  const secret = env.PINATA_API_SECRET?.trim();
-  if (key && secret) {
-    return { pinata_api_key: key, pinata_secret_api_key: secret };
-  }
-  return null;
-}
-
-// Returns { url, init, cidField } for either Pinata or the Kubo RPC add endpoint.
-function addRequest(form, apiUrl) {
-  const headers = pinataHeaders();
-  if (headers) {
-    form.append('pinataOptions', JSON.stringify({ cidVersion: 1 }));
-    return { url: PINATA_PIN_URL, init: { method: 'POST', headers, body: form }, cidField: 'IpfsHash', sizeField: 'PinSize' };
-  }
-  return { url: `${apiUrl}/api/v0/add?cid-version=1&pin=true`, init: { method: 'POST', body: form }, cidField: 'Hash', sizeField: 'Size' };
-}
-
-/**
- * Pins raw bytes via the Kubo RPC API (`POST /api/v0/add?cid-version=1&pin=true`).
- */
-export async function addBufferToIpfs(buf, filename = 'file', apiUrl = getIpfsApiUrl()) {
-  const form = new FormData();
-  form.append('file', new Blob([buf]), filename);
-
-  const req = addRequest(form, apiUrl);
-  let res;
-  try {
-    res = await fetch(req.url, req.init);
-  } catch (err) {
-    const cause = err?.cause?.code || err?.cause?.message || '';
-    throw new Error(cause ? `${err.message} (${cause})` : err.message, { cause: err });
-  }
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`IPFS add failed (${res.status}): ${text || res.statusText}`);
-  }
-
-  const data = await res.json();
-  if (!data?.[req.cidField]) {
-    throw new Error('IPFS add returned no CID');
-  }
-  return { cid: data[req.cidField], size: Number(data[req.sizeField] || buf.length) };
-}
-
-/**
- * Fetches content by CID from the configured gateway (with Kubo /api/v0/cat fallback).
- */
-export async function fetchBufferFromIpfs(
-  cid,
-  { gatewayUrl = getIpfsGatewayUrl(), apiUrl = getIpfsApiUrl(), timeoutMs = 15_000 } = {}
-) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const gwRes = await fetch(`${gatewayUrl}/${encodeURIComponent(cid)}`, {
-      signal: controller.signal,
-    });
-    if (gwRes.ok) {
-      const contentType = gwRes.headers.get('content-type') || 'application/octet-stream';
-      const arrayBuf = await gwRes.arrayBuffer();
-      return { buffer: Buffer.from(arrayBuf), contentType };
-    }
-
-    const catRes = await fetch(`${apiUrl}/api/v0/cat?arg=${encodeURIComponent(cid)}`, {
-      method: 'POST',
-      signal: controller.signal,
-    });
-    if (!catRes.ok) {
-      throw new Error(`IPFS fetch failed (${catRes.status})`);
-    }
-    const arrayBuf = await catRes.arrayBuffer();
-    return { buffer: Buffer.from(arrayBuf), contentType: 'application/octet-stream' };
-  } finally {
-    clearTimeout(timer);
-  }
-}
+export {
+  MAX_IPFS_FETCH_BYTES,
+  getIpfsApiUrl,
+  getIpfsGatewayUrl,
+  pinataHeaders,
+  addBufferToIpfs,
+  fetchBufferFromIpfs,
+} from '../agent/lib/ipfs.js';

@@ -117,6 +117,23 @@ export async function addKnownContract(contractId) {
   memContracts.add(contractId);
 }
 
+export async function replaceKnownContracts(contractIds) {
+  const valid = [...new Set(contractIds.filter(Boolean))];
+  if (redis) {
+    const pipeline = redis.multi();
+    pipeline.del('factory:contracts');
+    if (valid.length > 0) {
+      pipeline.sadd('factory:contracts', ...valid);
+    }
+    await pipeline.exec();
+    return;
+  }
+  memContracts.clear();
+  for (const id of valid) {
+    memContracts.add(id);
+  }
+}
+
 export async function getKnownContracts() {
   if (redis) {
     return await redis.smembers('factory:contracts');
