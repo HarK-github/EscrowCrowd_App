@@ -15,11 +15,13 @@ import { addJsonToIpfs, fetchFromIpfs, fetchJsonFromIpfs } from './lib/ipfs.js';
 import {
   getBackendUrl,
   getCampaignState,
+  getMilestone,
   getMilestoneSpec,
   signAndSponsorTx,
 } from './lib/stellar.js';
 
 export const PROMPT_VERSION = 'v1';
+export const MAX_MANIFEST_FILES = 10;
 
 /**
  * Pure verdict decision rule (ARCHITECTURE §5.1):
@@ -172,6 +174,7 @@ export async function verifySubmission(job, deps = {}) {
   const fetchJson = deps.fetchJsonFromIpfs ?? fetchJsonFromIpfs;
   const pinJson = deps.addJsonToIpfs ?? addJsonToIpfs;
   const readState = deps.getCampaignState ?? getCampaignState;
+  const readMs = deps.getMilestone ?? getMilestone;
   const readSpec = deps.getMilestoneSpec ?? getMilestoneSpec;
   const hashStore = deps.hashStore ?? defaultHashStore();
   const callLlm = deps.callLlm ?? callGoogleVerdictLlm;
@@ -212,6 +215,24 @@ export async function verifySubmission(job, deps = {}) {
     return { ...report, reportCid, txRes };
   };
 
+  // 0. Guard against stale/retried jobs judging a newer submission round.
+  const state = await readState(campaignId);
+  const currentMs = await readMs(campaignId, idx);
+  if (
+    Number(state?.phase) !== 1 ||
+    Number(currentMs?.status) !== 1 ||
+    Number(currentMs?.round) !== Number(round)
+  ) {
+    return {
+      campaignId,
+      evidence_cid: evidenceCid,
+      idx,
+      round,
+      skipped: true,
+      reason: 'stale_submission',
+    };
+  }
+
   // 1. Fetch manifest (2 minute timeout per ARCHITECTURE §5.1)
   let manifest;
   try {
@@ -223,6 +244,9 @@ export async function verifySubmission(job, deps = {}) {
   const files = Array.isArray(manifest?.files) ? manifest.files : [];
   if (files.length === 0) {
     return await finalizeVerdict(makeReport({ approve: false, reason: 'empty_manifest' }));
+  }
+  if (files.length > MAX_MANIFEST_FILES) {
+    return await finalizeVerdict(makeReport({ approve: false, reason: 'too_many_files' }));
   }
 
   // 2. Fetch every file & verify sha256
@@ -242,7 +266,6 @@ export async function verifySubmission(job, deps = {}) {
   }
 
   // 3. Read campaign metadata checklist & check duplicate file hashes before calling LLM
-  const state = await readState(campaignId);
   const spec = await readSpec(campaignId, idx);
   const budgetXlm =
     (Number(state.total_raised) * Number(spec.amount_bps)) / 10_000 / 10_000_000;

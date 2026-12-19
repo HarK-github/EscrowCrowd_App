@@ -4,12 +4,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Keypair, Networks, Address, xdr, hash, nativeToScVal, scValToNative } from '@stellar/stellar-sdk';
 import { decideBackerActions, reportRedFlags, runBackerTick, loadBackerPrefs } from './backer.js';
-import { signPolicyAuthEntries } from './lib/stellar.js';
+import { signPolicyAuthEntries, TESTNET_NATIVE_SAC } from './lib/stellar.js';
 
 const XLM = 10_000_000;
 const NOW = 1_000;
 const prefs = { keywords: ['solar'], perCampaign: 50 * XLM, budget: 100 * XLM, minConfidence: 0.8, autoVeto: true };
-const funding = (over = {}) => ({ phase: 0, deadline: 2_000, goal: 1_000 * XLM, total_raised: 0, ...over });
+const funding = (over = {}) => ({
+  phase: 0,
+  token: TESTNET_NATIVE_SAC,
+  deadline: 2_000,
+  goal: 1_000 * XLM,
+  total_raised: 0,
+  ...over,
+});
 
 test('backer decisions', async (t) => {
   await t.test('donates to matching campaigns within per-campaign and total budget', () => {
@@ -45,6 +52,18 @@ test('backer decisions', async (t) => {
       spent: 10 * XLM,
     });
     assert.deepEqual(actions.map((a) => [a.campaignId, a.amount]), [['C4', 10 * XLM]]);
+  });
+
+  await t.test('skips funding campaigns that use a non-native token contract', () => {
+    const actions = decideBackerActions({
+      prefs,
+      nowSec: NOW,
+      campaigns: [
+        { id: 'CFAKE', state: funding({ token: 'CFAKETOKEN' }), meta: { title: 'solar' } },
+        { id: 'CREAL', state: funding(), meta: { title: 'solar' } },
+      ],
+    });
+    assert.deepEqual(actions.map((a) => a.campaignId), ['CREAL']);
   });
 
   await t.test('vetoes an approved milestone in its window only when the report has red flags and it is a donor', () => {

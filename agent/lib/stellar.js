@@ -190,7 +190,7 @@ export async function signAndSponsorTx(signerKp, contractId, fnName, args = [], 
     }),
   });
 
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Sponsor rejected ${fnName} (${res.status})`);
   }
@@ -267,7 +267,7 @@ export async function signAndSponsorAsPolicyAccount(sessionKp, accountId, campai
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ innerTxXdr: tx.toXDR(), userAddress: sessionKp.publicKey() }),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Sponsor rejected ${fnName} (${res.status})`);
   return data;
 }

@@ -56,7 +56,8 @@ test('Verifier decision rules & mocked LLM verification', async (t) => {
     },
     fetchFromIpfs: async () => pdfBuf,
     addJsonToIpfs: async () => 'bafyreport001',
-    getCampaignState: async () => ({ total_raised: 100_000_000, meta_cid: metaCid }),
+    getCampaignState: async () => ({ phase: 1, total_raised: 100_000_000, meta_cid: metaCid }),
+    getMilestone: async () => ({ status: 1, round: 1 }),
     getMilestoneSpec: async () => ({ amount_bps: 4000, due: 999999 }),
     hashStore: makeHashStore(),
   };
@@ -116,6 +117,42 @@ test('Verifier decision rules & mocked LLM verification', async (t) => {
     );
     assert.equal(res.approve, true);
     assert.deepEqual(attested, [{ approve: true, reportCid: 'bafyreport001' }]);
+  });
+
+  await t.test('verifySubmission skips stale rounds without calling IPFS, LLM, or attest', async () => {
+    let ipfsCalled = false;
+    let llmCalled = false;
+    let attestCalled = false;
+    const res = await verifySubmission(
+      { campaignId, idx: 0, round: 1, evidenceCid: 'bafyev1' },
+      {
+        ...baseDeps,
+        getMilestone: async () => ({ status: 1, round: 2 }),
+        fetchJsonFromIpfs: async () => { ipfsCalled = true; return {}; },
+        callLlm: async () => { llmCalled = true; return {}; },
+        submitAttest: async () => { attestCalled = true; return {}; },
+      }
+    );
+    assert.equal(res.skipped, true);
+    assert.equal(res.reason, 'stale_submission');
+    assert.equal(ipfsCalled, false);
+    assert.equal(llmCalled, false);
+    assert.equal(attestCalled, false);
+  });
+
+  await t.test('verifySubmission rejects manifests with more than 10 files', async () => {
+    let attested = null;
+    const res = await verifySubmission(
+      { campaignId, idx: 0, round: 1, evidenceCid: 'bafytoomany' },
+      {
+        ...baseDeps,
+        fetchJsonFromIpfs: async () => ({ files: Array(11).fill({ cid: 'bafy', sha256: 'a'.repeat(64) }) }),
+        submitAttest: async (approve, reportCid) => { attested = { approve, reportCid }; return {}; },
+      }
+    );
+    assert.equal(res.approve, false);
+    assert.equal(res.reason, 'too_many_files');
+    assert.equal(attested.approve, false);
   });
 
   await t.test('injected_pdf_not_auto_approved: prompt-injected PDF with fraud signal or unclear status is rejected', async () => {
@@ -428,6 +465,27 @@ test('Keeper scheduling & tick execution', async (t) => {
     assert.equal(called.length, 1);
     assert.equal(called[0].fn, 'release');
     assert.equal(results[0].ok, true);
+  });
+
+  await t.test('runKeeperTick skips reading milestones for non-Active campaigns', async () => {
+    let msReads = 0;
+    await runKeeperTick({
+      nowSec: 3000,
+      listCampaigns: async () => ['C_DONE', 'C_CANCELLED', 'C_FUNDING'],
+      getCampaignState: async (id) => ({
+        phase: id === 'C_DONE' ? 2 : id === 'C_CANCELLED' ? 3 : 0,
+        milestone_count: 3,
+        deadline: 5000,
+      }),
+      getMilestone: async () => {
+        msReads += 1;
+        return { status: 0, review_deadline: 0, window_end: 0, resubmits_after_veto: 0 };
+      },
+      getMilestoneSpec: async () => ({ due: 6000, amount_bps: 3333 }),
+      getDonors: async () => [],
+      execAction: async () => ({ success: true }),
+    });
+    assert.equal(msReads, 0);
   });
 
   await t.test('runKeeperTick skips refunded donors and stops a pass on the sponsor rate limit', async () => {

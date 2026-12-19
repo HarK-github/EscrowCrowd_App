@@ -120,14 +120,17 @@ export async function runKeeperTick(deps = {}) {
   for (const campaignId of campaigns) {
     try {
       const state = await readState(campaignId);
+      const phase = Number(state.phase);
       const count = Number(state.milestone_count || 0);
       const milestones = [];
-      for (let i = 0; i < count; i++) {
-        const [ms, spec] = await Promise.all([readMs(campaignId, i), readSpec(campaignId, i)]);
-        milestones.push({ idx: i, ...ms, due: spec.due, amount_bps: spec.amount_bps });
+      if (phase === 1) {
+        for (let i = 0; i < count; i++) {
+          const [ms, spec] = await Promise.all([readMs(campaignId, i), readSpec(campaignId, i)]);
+          milestones.push({ idx: i, ...ms, due: spec.due, amount_bps: spec.amount_bps });
+        }
       }
       const donors =
-        Number(state.phase) === 3 || Number(state.phase) === 4
+        phase === 3 || phase === 4
           ? (await getDonors(campaignId)).filter((d) => !refunded.has(`${campaignId}:${d}`))
           : [];
 

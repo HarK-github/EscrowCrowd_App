@@ -8,6 +8,7 @@ import 'dotenv/config';
 import { pathToFileURL } from 'node:url';
 import { Keypair, nativeToScVal } from '@stellar/stellar-sdk';
 import {
+  TESTNET_NATIVE_SAC,
   getCampaignState,
   getMilestone,
   listFactoryCampaigns,
@@ -50,7 +51,7 @@ export function reportRedFlags(report, minConfidence) {
  * Pure decision step. `campaigns`: [{ id, state, meta, milestones: [{ idx, status, window_end, report }], myDonation }].
  * `spent`: what this agent already donated (stroops). Returns donate and veto actions, budget-limited.
  */
-export function decideBackerActions({ campaigns, prefs, spent = 0, nowSec }) {
+export function decideBackerActions({ campaigns, prefs, spent = 0, nowSec, allowedToken = TESTNET_NATIVE_SAC }) {
   const actions = [];
   let remaining = prefs.budget - spent;
 
@@ -58,7 +59,14 @@ export function decideBackerActions({ campaigns, prefs, spent = 0, nowSec }) {
     const phase = Number(c.state.phase);
     const mine = BigInt(c.myDonation ?? 0);
 
-    if (phase === 0 && mine === 0n && nowSec < Number(c.state.deadline) && matches(c.meta, prefs.keywords)) {
+    // Never donate real XLM into a campaign configured with a foreign/fake token contract.
+    if (
+      phase === 0 &&
+      c.state.token === allowedToken &&
+      mine === 0n &&
+      nowSec < Number(c.state.deadline) &&
+      matches(c.meta, prefs.keywords)
+    ) {
       const stillNeeded = Number(BigInt(c.state.goal) - BigInt(c.state.total_raised));
       const amount = Math.min(prefs.perCampaign, remaining, stillNeeded);
       if (amount > 0) {
